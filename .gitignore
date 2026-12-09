@@ -1,0 +1,9 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+docs
+*.duckdb
+*.duckdb.wal
+*.tar.gz
+*.Rcheck/
