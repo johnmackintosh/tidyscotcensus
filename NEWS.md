@@ -1,4 +1,4 @@
-# tidyscotcensus 0.0.0.9000
+# tidyscotcensus 0.1.0
 
 * First version, built from the [tidy-scotland-census](https://github.com/johnmackintosh/tidy-scotland-census) scripts.
 * `census_tables()` lists the 71 output area topic tables, downloading the NRS zip on first use and caching it.
