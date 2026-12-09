@@ -33,8 +33,8 @@ census_tables <- function(refresh = FALSE, quiet = FALSE) {
 #' @param code A table code from [census_tables()], e.g. `"UV601"`. Case
 #'   doesn't matter.
 #' @param collapse_sym Passed to [tidy_census()].
-#' @return A data.table with columns `OA2022`, `Code`, `variable`, `value`
-#'   and `value_num`. See [tidy_census()].
+#' @return A data.table with columns `OA2022`, `Code`, `variable`,
+#'   `header_1` to `header_5`, `value` and `value_num`. See [tidy_census()].
 #' @export
 #' @examples
 #' \dontrun{

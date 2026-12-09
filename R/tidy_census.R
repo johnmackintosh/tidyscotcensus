@@ -11,6 +11,15 @@
 #' and UV602, for example) pad their title and note lines with commas to the
 #' full width of the table, so they can't be skipped by line shape alone.
 #'
+#' The header rows are also kept apart, in `header_1` (the top row) to
+#' `header_5`. In a table that crosses two variables, such as UV210b
+#' (English language skills by age), `header_1` holds the language skill and
+#' `header_2` the age band, so the right total for any cell is easy to find:
+#' it's the row with the same output area and `header_2`, where `header_1`
+#' is the table's "All ..." label. Header rows that are blank all the way
+#' across are dropped, and levels a table doesn't use are `NA`, so every
+#' table has the same columns.
+#'
 #' Two quirks in the published files are handled here:
 #'
 #' * a header cell reading `Mar-15` is the age band `3 - 15` after Excel
@@ -30,12 +39,14 @@
 #' @param file Path to one output area CSV file.
 #' @param collapse_sym Separator used when joining multi-row headers into one
 #'   column name.
-#' @return A data.table with columns `OA2022`, `Code`, `variable`, `value`
-#'   (character, as published) and `value_num` (numeric; `"-"` becomes `NA`).
+#' @return A data.table with columns `OA2022`, `Code`, `variable` (the
+#'   header rows joined into one name), `header_1` to `header_5` (the header
+#'   rows kept apart, top row first), `value` (character, as published) and
+#'   `value_num` (numeric; `"-"` becomes `NA`).
 #' @export
 #' @examples
 #' \dontrun{
-#' tidy_census("UV601 - Economic activity.csv")
+#' tidy_census("UV210b - English language skills (6) by age (6).csv")
 #' }
 tidy_census <- function(file, collapse_sym = " ") {
   checkmate::assert_file_exists(file, access = "r")
@@ -58,23 +69,41 @@ tidy_census <- function(file, collapse_sym = " ") {
   int_dt <- int_dt[grepl(oa_pattern, first_col)]
   rm(first_col)
 
+  # drop header rows that are blank all the way across (UV210b has one)
+  hm <- as.matrix(headers)
+  filled <- !is.na(hm) & hm != ""
+  headers <- headers[rowSums(filled[, -1L, drop = FALSE]) > 0L]
+  rm(hm, filled)
+
+  n_levels <- nrow(headers)
+  if (n_levels > max_header_levels) {
+    stop(code_value, " has ", n_levels, " header rows; tidyscotcensus ",
+         "handles up to ", max_header_levels, ".", call. = FALSE)
+  }
+
   # "Mar-15" in a header is the age band "3 - 15" after Excel turned it into
   # a date before publication (UV210b). Fix it cell by cell, before the
-  # header rows are joined.
+  # header rows are used.
   for (j in seq_along(headers)) {
     set(headers, i = which(headers[[j]] %chin% "Mar-15"), j = j,
         value = "3 - 15")
   }
 
+  # one vector per header row, one value per data column (OA column dropped).
+  # Runs of 2 or more underscores are stripped here, on a few dozen labels,
+  # rather than after the melt, where it would run on every row.
+  levels_by_row <- lapply(seq_len(n_levels), function(r) {
+    clean_label(unlist(headers[r], use.names = FALSE))[-1L]
+  })
+
   new_colnames <- vapply(headers, paste, character(1), collapse = collapse_sym,
                          USE.NAMES = FALSE)
-  # strip runs of 2 or more underscores here, on a few dozen names, rather
-  # than after the melt, where it would run on every row of the long table
-  new_colnames <- trimws(gsub("_{2,}", "", new_colnames))
+  new_colnames <- clean_label(new_colnames)
   new_colnames[1L] <- "OA2022"
   rm(headers)
 
   setnames(int_dt, new_colnames)
+  n_rows <- nrow(int_dt)
 
   n_oa <- uniqueN(int_dt[["OA2022"]])
   expected <- getOption("tidyscotcensus.expected_oas", 46363L)
@@ -93,16 +122,50 @@ tidy_census <- function(file, collapse_sym = " ") {
   int_dt <- melt(int_dt, id.vars = c("OA2022", "Code"),
                  variable.factor = FALSE)
 
+  # melt stacks the data columns in order, one block of n_rows per column,
+  # so each header label repeats n_rows times
+  header_cols <- paste0("header_", seq_len(max_header_levels))
+  for (k in seq_len(max_header_levels)) {
+    vals <- if (k <= n_levels) {
+      rep(levels_by_row[[k]], each = n_rows)
+    } else {
+      NA_character_
+    }
+    int_dt[, (header_cols[k]) := vals]
+  }
+
   # "-" marks a suppressed or nil cell; it becomes NA in value_num
   int_dt[, let(value_num = as.numeric(
     fifelse(grepl("-", value, fixed = TRUE), NA_character_, value)
   ))]
 
+  setcolorder(int_dt, c("OA2022", "Code", "variable", header_cols,
+                        "value", "value_num"))
   int_dt[]
 }
 
 # 2022 output area codes: S00 followed by 6 digits
 oa_pattern <- "^S00[0-9]{6}$"
+
+# NRS headers span up to 5 rows. Every table gets this many header columns,
+# so tables can be stacked or written to one DuckDB table.
+max_header_levels <- 5L
+
+clean_label <- function(x) {
+  trimws(gsub("_{2,}", "", to_utf8(x)))
+}
+
+# Some NRS files are saved as Latin-1 rather than UTF-8, which matters for
+# Gaelic place names with accents. R reads the bytes without complaint, but
+# they print wrongly and DuckDB refuses them. Convert anything that isn't
+# valid UTF-8 from Latin-1, and leave everything else alone.
+to_utf8 <- function(x) {
+  bad <- !is.na(x) & !validUTF8(x)
+  if (any(bad)) {
+    x[bad] <- iconv(x[bad], from = "latin1", to = "UTF-8")
+  }
+  x
+}
 
 # fread warns when it hits the notes at the bottom of each file. That's
 # expected, so muffle those warnings and let anything else through.

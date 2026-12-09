@@ -36,7 +36,9 @@ pq_files <- list.files(res$parquet, recursive = TRUE, full.names = TRUE)
 pq <- nanoparquet::read_parquet(pq_files[1])
 expect_equal(nrow(pq), 36L)
 expect_equal(sort(names(pq)),
-             sort(c("OA2022", "Code", "variable", "value", "value_num")))
+             sort(c("OA2022", "Code", "variable",
+                    "header_1", "header_2", "header_3", "header_4", "header_5",
+                    "value", "value_num")))
 rm(pq)
 
 count_rows <- function(path) {
@@ -74,6 +76,22 @@ expect_true(grepl("1 of 2 files failed", msg))
 expect_equal(res$errors$file, "missing.csv")
 expect_equal(res$errors$stage, "tidy")
 expect_equal(count_rows(res$duckdb), 36L)
+
+# a DuckDB file made by an older version (no header columns) gets a plain
+# error, not a confusing one from DBI
+old_db <- file.path(tempdir(), "tsc-old.duckdb")
+unlink(old_db)
+drv <- tidyscotcensus:::duckdb_driver(old_db)
+con <- DBI::dbConnect(drv)
+DBI::dbWriteTable(con, "census_data",
+                  data.frame(OA2022 = "S00135307", Code = "UV999",
+                             variable = "Sex Female", value = "6",
+                             value_num = 6))
+expect_error(tidyscotcensus:::write_duckdb_table(tidy_census(f), con),
+             pattern = "Delete the DuckDB file")
+DBI::dbDisconnect(con)
+duckdb::duckdb_shutdown(drv)
+unlink(old_db)
 
 # argument checks
 expect_error(export_files(f, format = "csv", dir = out))

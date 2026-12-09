@@ -13,8 +13,8 @@ doesn't matter.}
 \item{collapse_sym}{Passed to \code{\link[=tidy_census]{tidy_census()}}.}
 }
 \value{
-A data.table with columns \code{OA2022}, \code{Code}, \code{variable}, \code{value}
-and \code{value_num}. See \code{\link[=tidy_census]{tidy_census()}}.
+A data.table with columns \code{OA2022}, \code{Code}, \code{variable},
+\code{header_1} to \code{header_5}, \code{value} and \code{value_num}. See \code{\link[=tidy_census]{tidy_census()}}.
 }
 \description{
 Finds a table by its code, downloading the NRS zip first if needed, and

@@ -58,8 +58,18 @@ This returns the table in long format, one row per output area per variable:
 | `OA2022` | 2022 output area code |
 | `Code` | table code, e.g. `UV601` |
 | `variable` | the column heading, with NRS's multi-row headers joined into one name |
+| `header_1` to `header_5` | the same header rows kept separate, top row first. Levels a table doesn't use are `NA` |
 | `value` | the value as published (character vector) |
 | `value_num` | the value as a number. NRS marks suppressed or nil cells with `-`; those are `NA` here |
+
+The header columns matter for tables that cross two variables, like UV210b (English language skills by age). 
+There, `header_1` is the language skill and `header_2` the age band, so the total for any cell is the row with the same output area and `header_2`, where `header_1` is the "All people aged 3 and over" label:
+
+```r
+dt <- census_table("UV210b")
+tot <- dt[header_1 == "All people aged 3 and over", .(OA2022, header_2, total = value_num)]
+dt[tot, on = .(OA2022, header_2), pct := 100 * value_num / i.total]
+```
 
 ### 3. Add the geography
 

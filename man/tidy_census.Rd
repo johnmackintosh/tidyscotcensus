@@ -13,8 +13,10 @@ tidy_census(file, collapse_sym = " ")
 column name.}
 }
 \value{
-A data.table with columns \code{OA2022}, \code{Code}, \code{variable}, \code{value}
-(character, as published) and \code{value_num} (numeric; \code{"-"} becomes \code{NA}).
+A data.table with columns \code{OA2022}, \code{Code}, \code{variable} (the
+header rows joined into one name), \code{header_1} to \code{header_5} (the header
+rows kept apart, top row first), \code{value} (character, as published) and
+\code{value_num} (numeric; \code{"-"} becomes \code{NA}).
 }
 \description{
 The NRS output area files are wide, with 3 lines of title text at the top,
@@ -28,6 +30,15 @@ one row per output area per variable.
 Keeping only output area rows matters because some files (UV210b, UV601
 and UV602, for example) pad their title and note lines with commas to the
 full width of the table, so they can't be skipped by line shape alone.
+
+The header rows are also kept apart, in \code{header_1} (the top row) to
+\code{header_5}. In a table that crosses two variables, such as UV210b
+(English language skills by age), \code{header_1} holds the language skill and
+\code{header_2} the age band, so the right total for any cell is easy to find:
+it's the row with the same output area and \code{header_2}, where \code{header_1}
+is the table's "All ..." label. Header rows that are blank all the way
+across are dropped, and levels a table doesn't use are \code{NA}, so every
+table has the same columns.
 
 Two quirks in the published files are handled here:
 \itemize{
@@ -48,6 +59,6 @@ file names, or at least the \code{CODE - title.csv} pattern.
 }
 \examples{
 \dontrun{
-tidy_census("UV601 - Economic activity.csv")
+tidy_census("UV210b - English language skills (6) by age (6).csv")
 }
 }

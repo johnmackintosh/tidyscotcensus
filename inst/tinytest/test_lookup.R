@@ -110,6 +110,26 @@ named <- suppressWarnings(
 expect_equal(named$CA2019_name, c("Aberdeen City", "Highland", NA))
 expect_false("HBA2019_name" %in% names(named))
 
+# a name file saved as Latin-1 (as some NRS ones are) comes out as UTF-8.
+# The accented name is written with escapes so this file stays plain ASCII.
+td_latin <- file.path(tempdir(), "tsc-latin1")
+unlink(td_latin, recursive = TRUE)
+dir.create(td_latin)
+utf8_name <- "Le\u00f2dhas"
+latin1_text <- iconv(paste0("IslandGroup2022Code,IslandGroup2022Name\n",
+                            "S36000099,", utf8_name, "\n"),
+                     from = "UTF-8", to = "latin1")
+writeBin(charToRaw(latin1_text),
+         file.path(td_latin, "Island Group 2022 Lookup.csv"))
+islands <- data.table::data.table(OA2022 = "S00135307", ISLG2022 = "S36000099")
+islands <- tidyscotcensus:::add_area_names(islands, td_latin)
+expect_true(validUTF8(islands$ISLG2022_name))
+expect_equal(islands$ISLG2022_name, utf8_name)
+
+# text that's already fine is left alone
+expect_equal(tidyscotcensus:::to_utf8(c("Highland", utf8_name, NA)),
+             c("Highland", utf8_name, NA))
+
 # offline: picking the output area file out of a folder of CSVs
 td <- file.path(tempdir(), "tsc-lookup")
 unlink(td, recursive = TRUE)
@@ -145,5 +165,10 @@ if (at_home()) {
   expect_true(is.numeric(real$SIMD2020))
   expect_true(all(real$SIMD2020 >= 1 & real$SIMD2020 <= 6976, na.rm = TRUE))
   expect_equal(names(real)[1:3], c("OA2022", "CA2019", "CA2019_name"))
+  # every text column is valid UTF-8, so DuckDB will take it
+  text_cols <- names(real)[vapply(real, is.character, logical(1))]
+  expect_true(all(vapply(text_cols, function(col) {
+    all(validUTF8(real[[col]][!is.na(real[[col]])]))
+  }, logical(1))))
   options(op)
 }

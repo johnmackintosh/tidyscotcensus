@@ -249,11 +249,12 @@ geo_meta <- function() {
   )
 }
 
-# Blank codes become NA; rank, grid reference and area columns become
-# numbers.
+# Text that isn't valid UTF-8 is converted (see to_utf8()); blank codes
+# become NA; rank, grid reference and area columns become numbers.
 clean_lookup <- function(lk) {
   for (col in names(lk)) {
     if (is.character(lk[[col]])) {
+      set(lk, j = col, value = to_utf8(lk[[col]]))
       set(lk, i = which(lk[[col]] %chin% ""), j = col, value = NA_character_)
     }
   }
@@ -266,7 +267,7 @@ clean_lookup <- function(lk) {
 
 # Add a <code>_name column for each geography that has an NRS name file.
 # Each name file has the code in its first column and the name in its
-# second.
+# second. Some name files are Latin-1, so names go through to_utf8().
 add_area_names <- function(lk, dirs) {
   files <- unlist(lapply(dirs, list_csvs), use.names = FALSE)
   meta <- geo_meta()
@@ -283,7 +284,7 @@ add_area_names <- function(lk, dirs) {
     }
     nm <- fread(f, colClasses = "character", select = 1:2)
     name_col <- paste0(col, "_name")
-    lk[, (name_col) := nm[[2L]][match(lk[[col]], nm[[1L]])]]
+    lk[, (name_col) := to_utf8(nm[[2L]])[match(lk[[col]], nm[[1L]])]]
   }
   lk
 }

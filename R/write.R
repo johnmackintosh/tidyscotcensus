@@ -23,7 +23,9 @@ write_parquet_tables <- function(data, path) {
 }
 
 # One DuckDB table holding every census table, created on the first call.
-# Rows for the same code are deleted before the new ones are appended.
+# Rows for the same code are deleted before the new ones are appended. If the
+# existing table has different columns (made by an older version of the
+# package), say so plainly rather than failing inside DBI.
 write_duckdb_table <- function(data, con, table = "census_data") {
   check_written_cols(data)
   checkmate::assert_string(table, min.chars = 1L)
@@ -31,6 +33,13 @@ write_duckdb_table <- function(data, con, table = "census_data") {
   need_pkg("duckdb")
 
   if (DBI::dbExistsTable(con, table)) {
+    existing <- DBI::dbListFields(con, table)
+    if (!setequal(existing, names(data))) {
+      stop("The ", table, " table in this DuckDB file has different columns ",
+           "from the data being written. It was probably made by an older ",
+           "version of tidyscotcensus. Delete the DuckDB file and export ",
+           "again.", call. = FALSE)
+    }
     codes <- paste(DBI::dbQuoteString(con, unique(data[["Code"]])),
                    collapse = ", ")
     DBI::dbExecute(con, paste0(

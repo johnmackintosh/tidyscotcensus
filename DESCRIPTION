@@ -1,6 +1,6 @@
 Package: tidyscotcensus
 Title: Tidy Scotland's Census 2022 Output Area Data
-Version: 0.1.0
+Version: 0.2.0
 Authors@R:
     person("John", "MacKintosh", , "johnmackintosh.jm@gmail.com", role = c("aut", "cre"))
 Description: Downloads the Scotland's Census 2022 output area tables published
@@ -26,4 +26,4 @@ Suggests:
     tinytest
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
+RoxygenNote: 7.3.3
