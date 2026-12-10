@@ -12,13 +12,19 @@
 #' full width of the table, so they can't be skipped by line shape alone.
 #'
 #' The header rows are also kept apart, in `header_1` (the top row) to
-#' `header_5`. In a table that crosses two variables, such as UV210b
-#' (English language skills by age), `header_1` holds the language skill and
-#' `header_2` the age band, so the right total for any cell is easy to find:
-#' it's the row with the same output area and `header_2`, where `header_1`
-#' is the table's "All ..." label. Header rows that are blank all the way
-#' across are dropped, and levels a table doesn't use are `NA`, so every
-#' table has the same columns.
+#' `header_5`. Header rows that are blank all the way across are dropped, and
+#' levels a table doesn't use are `NA`, so every table has the same columns.
+#'
+#' Each row also gets its total, so a percentage is one line of code:
+#'
+#' * `category` is the label from the header row that holds the categories:
+#'   the first row that varies and isn't age bands. In UV210b that's the
+#'   language skill, with age in the other header row.
+#' * `is_total` is `TRUE` on the table's total rows. The total is the first
+#'   label in the category row, e.g. "All people".
+#' * `total` is the total for the same output area and the same values in
+#'   every other header row, so in UV210b each age band gets its own total.
+#'   On total rows it's the row's own value.
 #'
 #' Two quirks in the published files are handled here:
 #'
@@ -41,12 +47,16 @@
 #'   column name.
 #' @return A data.table with columns `OA2022`, `Code`, `variable` (the
 #'   header rows joined into one name), `header_1` to `header_5` (the header
-#'   rows kept apart, top row first), `value` (character, as published) and
-#'   `value_num` (numeric; `"-"` becomes `NA`).
+#'   rows kept apart, top row first), `category`, `is_total`, `value`
+#'   (character, as published), `value_num` (numeric; `"-"` becomes `NA`) and
+#'   `total`.
 #' @export
 #' @examples
 #' \dontrun{
-#' tidy_census("UV210b - English language skills (6) by age (6).csv")
+#' dt <- tidy_census("UV210b - English language skills (6) by age (6).csv")
+#'
+#' # percentages, leaving out the total rows
+#' dt[is_total == FALSE, pct := 100 * value_num / total]
 #' }
 tidy_census <- function(file, collapse_sym = " ") {
   checkmate::assert_file_exists(file, access = "r")
@@ -104,6 +114,7 @@ tidy_census <- function(file, collapse_sym = " ") {
 
   setnames(int_dt, new_colnames)
   n_rows <- nrow(int_dt)
+  tab_str <- table_structure(levels_by_row, n_cols = ncol(int_dt) - 1L)
 
   n_oa <- uniqueN(int_dt[["OA2022"]])
   expected <- getOption("tidyscotcensus.expected_oas", 46363L)
@@ -139,9 +150,83 @@ tidy_census <- function(file, collapse_sym = " ") {
     fifelse(grepl("-", value, fixed = TRUE), NA_character_, value)
   ))]
 
+  # category, total flag and each row's total. Done per data column, then
+  # spread over the melted rows: column j is rows (j - 1) * n_rows + 1 to
+  # j * n_rows, and its total sits in the same rows of column total_col[j].
+  n_cols <- length(tab_str$category)
+  total_idx <- rep((tab_str$total_col - 1L) * n_rows, each = n_rows) +
+    rep(seq_len(n_rows), times = n_cols)
+  int_dt[, ("category") := rep(tab_str$category, each = n_rows)]
+  int_dt[, ("is_total") := rep(tab_str$is_total, each = n_rows)]
+  int_dt[, ("total") := int_dt[["value_num"]][total_idx]]
+  rm(total_idx)
+
   setcolorder(int_dt, c("OA2022", "Code", "variable", header_cols,
-                        "value", "value_num"))
+                        "category", "is_total", "value", "value_num",
+                        "total"))
   int_dt[]
+}
+
+# Work out, for each data column, its category label, whether it's a total
+# column, and which column holds its total. `levels_by_row` has one vector
+# per header row, one label per data column.
+#
+# The category row is the first header row that varies and isn't age bands
+# (or the first that varies, if they all look like age). Its first label is
+# the total. A column's total is the total column with the same labels in
+# every other varying header row. If that finds nothing and the table has a
+# single total column, that column is used (nested headers, where the other
+# rows break a category down rather than cross it with something else).
+table_structure <- function(levels_by_row, n_cols) {
+  none <- list(category = rep(NA_character_, n_cols),
+               is_total = rep(FALSE, n_cols),
+               total_col = rep(NA_integer_, n_cols))
+  if (n_cols == 0L || length(levels_by_row) == 0L) {
+    return(none)
+  }
+
+  varying <- which(vapply(levels_by_row, function(x) {
+    length(unique(x)) > 1L
+  }, logical(1)))
+  if (length(varying) == 0L) {
+    return(none)
+  }
+
+  not_age <- varying[!vapply(levels_by_row[varying], looks_like_age,
+                             logical(1))]
+  cat_row <- if (length(not_age) > 0L) not_age[1L] else varying[1L]
+
+  category <- levels_by_row[[cat_row]]
+  is_total <- category == category[1L]
+
+  # the labels in every other varying row identify a column's "group"
+  others <- setdiff(varying, cat_row)
+  group_key <- if (length(others) > 0L) {
+    do.call(paste, c(levels_by_row[others], sep = "\r"))
+  } else {
+    rep("", n_cols)
+  }
+
+  tot_cols <- which(is_total)
+  total_col <- tot_cols[match(group_key, group_key[tot_cols])]
+  if (length(tot_cols) == 1L) {
+    total_col[is.na(total_col)] <- tot_cols
+  }
+
+  list(category = category, is_total = is_total, total_col = total_col)
+}
+
+# Mostly age bands ("16 - 24", "16 to 24", "65 and over", "Under 16",
+# "Aged 5"), ignoring the first label, which is the total
+looks_like_age <- function(x) {
+  labs <- unique(x)[-1L]
+  age_pattern <- paste0(
+    "^(aged )?",
+    "([0-9]+ ?(-|to) ?[0-9]+|[0-9]+ (and|or) over|under [0-9]+|[0-9]+)",
+    "( years?)?$"
+  )
+  age <- grepl(age_pattern, labs, ignore.case = TRUE)
+  length(labs) > 0L && mean(age) > 0.5
 }
 
 # 2022 output area codes: S00 followed by 6 digits

@@ -1,3 +1,8 @@
+# tidyscotcensus 0.3.0
+
+* `tidy_census()`, and so `census_table()` and `census_export()`, now return three more columns, so percentages don't need a join: `category` (the label from the header row that holds the categories), `is_total` (`TRUE` on the total rows) and `total` (the total for the same output area and the same values in every other header row). In a cross-tab like UV210b each age band gets its own total.
+* Exported DuckDB files need deleting and exporting again, as the columns have changed.
+
 # tidyscotcensus 0.2.0
 
 * `tidy_census()`, and so `census_table()` and `census_export()`, now also return the header rows kept apart, as `header_1` (the top row) to `header_5`. In tables that cross two variables, like UV210b, this makes the right total for each cell easy to find. `variable` is unchanged. Header rows that are blank all the way across are dropped.

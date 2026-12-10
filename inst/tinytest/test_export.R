@@ -38,7 +38,8 @@ expect_equal(nrow(pq), 36L)
 expect_equal(sort(names(pq)),
              sort(c("OA2022", "Code", "variable",
                     "header_1", "header_2", "header_3", "header_4", "header_5",
-                    "value", "value_num")))
+                    "category", "is_total", "value", "value_num", "total")))
+expect_true(is.logical(pq$is_total))
 rm(pq)
 
 count_rows <- function(path) {

@@ -59,17 +59,36 @@ This returns the table in long format, one row per output area per variable:
 | `Code` | table code, e.g. `UV601` |
 | `variable` | the column heading, with NRS's multi-row headers joined into one name |
 | `header_1` to `header_5` | the same header rows kept separate, top row first. Levels a table doesn't use are `NA` |
+| `category` | the label from the header row that holds the categories |
+| `is_total` | `TRUE` on the total rows, e.g. "All people" |
 | `value` | the value as published (character vector) |
 | `value_num` | the value as a number. NRS marks suppressed or nil cells with `-`; those are `NA` here |
+| `total` | the total for the same output area, so percentages don't need a join |
 
-The header columns matter for tables that cross two variables, like UV210b (English language skills by age). 
-There, `header_1` is the language skill and `header_2` the age band, so the total for any cell is the row with the same output area and `header_2`, where `header_1` is the "All people aged 3 and over" label:
+Every row carries its total, so a percentage is one line.
+With dplyr:
 
 ```r
-dt <- census_table("UV210b")
-tot <- dt[header_1 == "All people aged 3 and over", .(OA2022, header_2, total = value_num)]
-dt[tot, on = .(OA2022, header_2), pct := 100 * value_num / i.total]
+library(dplyr)
+
+census_table("UV302") |>
+  filter(!is_total) |>
+  mutate(pct = 100 * value_num / total)
 ```
+
+With data.table:
+
+```r
+dt <- census_table("UV302")
+dt[is_total == FALSE, pct := 100 * value_num / total]
+```
+
+The same code works for tables that cross two variables, like UV210b (English language skills by age). 
+There, `category` is the language skill, `header_2` is the age band, and `total` is the total for that age band, not the whole output area.
+
+The category row is worked out from the headers: it's the first header row that varies and isn't age bands. 
+Worth a quick look at `category` and `total` on a table you haven't used before.
+If the total cell was suppressed, `total` is `NA`.
 
 ### 3. Add the geography
 
@@ -145,10 +164,12 @@ Point the cache somewhere else with `options(tidyscotcensus.cache_dir = "...")`.
 ## Things to know about the data
 
 - NRS applied cell key perturbation to the 2022 census outputs, so small counts carry some noise and won't always add up across tables.
+- The same noise means a category can come out a few above its `total` (by up to 7 in these tables), so a percentage can go slightly over 100. It happens most in small cells, like single age bands in an output area.
 - Output covers all of Scotland. Add geographies using the lookup for easier filtering.
 - NRS assigns each output area to a higher area by where its centre point falls. Totals built up from output areas can differ slightly from figures published for council areas or health boards directly.
 - The files aren't all built the same way. Some (UV210b, UV601, UV602) pad their title and note lines with commas to the full width of the table. `tidy_census()` keeps only rows that start with an output area code, so those lines don't end up in the data.
 - In UV210b, the age band "3 - 15" was originally published as `Mar-15` (possibly an Excel issue?). `tidy_census()` puts it back to `3 - 15`.
+- UV211b is published with a lower-case "v" in its file name, so its `Code` is `Uv211b`. `census_table("UV211b")` still finds it, but filtering on `Code` needs `"Uv211b"`. It's left as NRS published it.
 - UV608 at output area level contains a single output area and a single value, as published. 
 `tidy_census()` warns about any table with fewer than 46,363 output areas, as such, warnings for UV608 are expected.
 - `census_export()` logs any table that fails and carries on with the rest.

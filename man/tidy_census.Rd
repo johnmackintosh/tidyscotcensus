@@ -15,8 +15,9 @@ column name.}
 \value{
 A data.table with columns \code{OA2022}, \code{Code}, \code{variable} (the
 header rows joined into one name), \code{header_1} to \code{header_5} (the header
-rows kept apart, top row first), \code{value} (character, as published) and
-\code{value_num} (numeric; \code{"-"} becomes \code{NA}).
+rows kept apart, top row first), \code{category}, \code{is_total}, \code{value}
+(character, as published), \code{value_num} (numeric; \code{"-"} becomes \code{NA}) and
+\code{total}.
 }
 \description{
 The NRS output area files are wide, with 3 lines of title text at the top,
@@ -32,13 +33,20 @@ and UV602, for example) pad their title and note lines with commas to the
 full width of the table, so they can't be skipped by line shape alone.
 
 The header rows are also kept apart, in \code{header_1} (the top row) to
-\code{header_5}. In a table that crosses two variables, such as UV210b
-(English language skills by age), \code{header_1} holds the language skill and
-\code{header_2} the age band, so the right total for any cell is easy to find:
-it's the row with the same output area and \code{header_2}, where \code{header_1}
-is the table's "All ..." label. Header rows that are blank all the way
-across are dropped, and levels a table doesn't use are \code{NA}, so every
-table has the same columns.
+\code{header_5}. Header rows that are blank all the way across are dropped, and
+levels a table doesn't use are \code{NA}, so every table has the same columns.
+
+Each row also gets its total, so a percentage is one line of code:
+\itemize{
+\item \code{category} is the label from the header row that holds the categories:
+the first row that varies and isn't age bands. In UV210b that's the
+language skill, with age in the other header row.
+\item \code{is_total} is \code{TRUE} on the table's total rows. The total is the first
+label in the category row, e.g. "All people".
+\item \code{total} is the total for the same output area and the same values in
+every other header row, so in UV210b each age band gets its own total.
+On total rows it's the row's own value.
+}
 
 Two quirks in the published files are handled here:
 \itemize{
@@ -59,6 +67,9 @@ file names, or at least the \code{CODE - title.csv} pattern.
 }
 \examples{
 \dontrun{
-tidy_census("UV210b - English language skills (6) by age (6).csv")
+dt <- tidy_census("UV210b - English language skills (6) by age (6).csv")
+
+# percentages, leaving out the total rows
+dt[is_total == FALSE, pct := 100 * value_num / total]
 }
 }

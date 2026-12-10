@@ -17,7 +17,7 @@ dt <- tidy_census(f)
 expect_inherits(dt, "data.table")
 expect_equal(names(dt), c("OA2022", "Code", "variable",
                           "header_1", "header_2", "header_3", "header_4", "header_5",
-                          "value", "value_num"))
+                          "category", "is_total", "value", "value_num", "total"))
 expect_equal(nrow(dt), 36L) # 12 output areas x 3 variables
 expect_equal(unique(dt$Code), "UV999")
 expect_equal(length(unique(dt$OA2022)), 12L)
@@ -46,6 +46,16 @@ expect_equal(dt$value_num[sel], 10)
 # no title or note text leaking into the data
 expect_true(all(grepl("^S00[0-9]{6}$", dt$OA2022)))
 
+# totals: "Sex" is the same all the way across, so the categories come from
+# header_2, and "All people" is the total
+expect_equal(dt$category, dt$header_2)
+expect_equal(dt$is_total, dt$header_2 == "All people")
+expect_true(is.logical(dt$is_total))
+sel <- dt$OA2022 == "S00135307"
+expect_equal(dt$total[sel], c(10, 10, 10))
+# a total row's total is its own value
+expect_equal(dt$total[dt$is_total], dt$value_num[dt$is_total])
+
 # UV998-padded.csv mimics UV601 and UV210b: every line, titles and notes
 # included, is padded with commas to the full width, so fread reads the
 # whole file. It also has the "Mar-15" age band from UV210b.
@@ -70,6 +80,14 @@ expect_equal(sort(unique(pad$variable)),
 expect_equal(pad$header_1, pad$variable)
 expect_true(all(is.na(pad$header_2)))
 
+# the only header row is age bands, so it's still the category row
+expect_equal(pad$category, pad$header_1)
+expect_equal(sum(pad$is_total), 12L)
+sel <- pad$OA2022 == "S00135307" & pad$category == "3 - 15"
+expect_equal(pad$total[sel], 10)
+# both "-" cells are in the age columns, so every row has a total
+expect_false(anyNA(pad$total))
+
 # UV997-crosstab.csv mimics UV210b: padded lines, a header row that's blank
 # all the way across, then two header rows crossing a language group with
 # an age band (including "Mar-15").
@@ -92,19 +110,24 @@ expect_true(all(is.na(ct$header_3)))
 expect_false(any(ct$header_1 == "", na.rm = TRUE))
 expect_equal(ct$variable, paste(ct$header_1, ct$header_2))
 
-# the denominator join: each "Speaks English well" cell against the total
-# for the same output area and age band
-tot <- ct[ct$header_1 == "All people aged 3 and over",
-          c("OA2022", "header_2", "value_num")]
-names(tot)[3] <- "denom"
-cells <- ct[ct$header_1 == "Speaks English well", ]
-m <- merge(cells, tot, by = c("OA2022", "header_2"))
-expect_equal(nrow(m), 36L) # 12 output areas x 3 age groups, each matched
-expect_true(all(m$value_num <= m$denom, na.rm = TRUE))
-sel <- m$OA2022 == "S00135307" & m$header_2 == "16 - 24"
-expect_equal(m$value_num[sel], 0)
-expect_equal(m$denom[sel], 5)
+# totals in a cross-tab: header_2 is age bands, so the language skill in
+# header_1 is the category, and each age band gets its own total
+expect_equal(ct$category, ct$header_1)
+expect_equal(ct$is_total, ct$header_1 == "All people aged 3 and over")
+expect_false(anyNA(ct$total))
+expect_true(all(ct$value_num <= ct$total, na.rm = TRUE))
+sel <- ct$OA2022 == "S00135307" & ct$category == "Speaks English well"
+expect_equal(ct$header_2[sel], c("All people aged 3 and over", "3 - 15", "16 - 24"))
+expect_equal(ct$value_num[sel], c(2, 2, 0))
+expect_equal(ct$total[sel], c(9, 4, 5))
 expect_equal(sum(is.na(ct$value_num)), 1L) # the one "-" cell
+
+# the same totals as joining the total rows back on by hand
+tot <- ct[ct$is_total, c("OA2022", "header_2", "value_num")]
+names(tot)[3] <- "denom"
+m <- merge(ct[!ct$is_total, ], tot, by = c("OA2022", "header_2"))
+expect_equal(nrow(m), 36L) # 12 output areas x 3 age groups, each matched
+expect_equal(m$total, m$denom)
 
 # a table with fewer output areas than expected warns, and still returns
 # the data
@@ -118,6 +141,33 @@ expect_silent(tidy_census(f))
 # argument checks
 expect_error(tidy_census(file.path(td, "no-such-file.csv")))
 expect_error(tidy_census(f, collapse_sym = 1))
+
+# working out the category row and totals from the header labels
+expect_true(tidyscotcensus:::looks_like_age(
+  c("All people", "0 - 15", "16 - 24", "65 and over")))
+expect_true(tidyscotcensus:::looks_like_age(
+  c("All people", "Under 16", "16 to 24", "Aged 25 to 64")))
+expect_false(tidyscotcensus:::looks_like_age(
+  c("All people", "Female", "Male")))
+expect_false(tidyscotcensus:::looks_like_age("All people"))
+
+ts <- tidyscotcensus:::table_structure
+# sex by age, age in the top row: sex is still the category
+s <- ts(list(c("All", "All", "0 - 15", "0 - 15"),
+             c("All people", "Female", "All people", "Female")), n_cols = 4L)
+expect_equal(s$category, c("All people", "Female", "All people", "Female"))
+expect_equal(s$is_total, c(TRUE, FALSE, TRUE, FALSE))
+expect_equal(s$total_col, c(1L, 1L, 3L, 3L))
+# nested headers with one grand total: everything points at it
+s <- ts(list(c("All households", "Owned", "Owned", "Rented"),
+             c("All households", "Outright", "Mortgage", "Social")), n_cols = 4L)
+expect_equal(s$total_col, c(1L, 1L, 1L, 1L))
+# a header that never varies: no categories, no totals
+s <- ts(list(c("Total", "Total")), n_cols = 2L)
+expect_true(all(is.na(s$category)))
+expect_false(any(s$is_total))
+expect_true(all(is.na(s$total_col)))
+rm(ts, s)
 
 # dataset codes from file names
 expect_equal(tidyscotcensus:::census_code("UV101a - Usual resident population.csv"), "UV101a")
