@@ -11,9 +11,8 @@
 #' Column names are the standard NRS ones (`CA2019`, `HBA2019`, `IA2019`
 #' and so on), so they'll match other datasets that use them. Each
 #' geography also gets a name column with `_name` on the end, e.g.
-#' `CA2019_name` holds "Highland" where `CA2019` holds `S12000017`. Run
-#' [census_geographies()] to see what every column is, with a plain label
-#' for each (`council_area`, `hscp` and so on).
+#' `CA2019_name` is "Highland" where `CA2019` is `S12000017`. Run
+#' [census_geographies()] to see which columns are available.
 #'
 #' NRS assigns each output area to a higher area by where its centre point
 #' falls (best fit). Totals built up from output areas can therefore differ
@@ -181,7 +180,7 @@ labels_to_columns <- function(levels) {
 
 # Every column NRS provides, in the order census_lookup() returns them, with
 # a plain label, a description from the NRS Census 2022 index file
-# specification, and the file holding its names, if there is one.
+# specification, and the NRS file its names come from, where there is one.
 geo_meta <- function() {
   data.table(
     label = c(
@@ -267,7 +266,7 @@ clean_lookup <- function(lk) {
 
 # Add a <code>_name column for each geography that has an NRS name file.
 # Each name file has the code in its first column and the name in its
-# second. Some name files are Latin-1, so names go through to_utf8().
+# second. Some name files are Latin-1, these are converted to_utf8().
 add_area_names <- function(lk, dirs) {
   files <- unlist(lapply(dirs, list_csvs), use.names = FALSE)
   meta <- geo_meta()

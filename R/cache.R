@@ -1,9 +1,8 @@
-#' Where downloaded and exported files are kept
+#' Find or clear the download and export folder
 #'
-#' Downloads and exports go in the user cache directory from
-#' [tools::R_user_dir()]. Set
-#' `options(tidyscotcensus.cache_dir = "some/path")` to use a different
-#' folder, for example a shared drive.
+#' Downloads and exports default to the user cache directory from
+#' [tools::R_user_dir()]. Set a different location using
+#' `options(tidyscotcensus.cache_dir = "some/path")`.
 #'
 #' @return `census_cache_dir()` returns the path. `census_cache_clear()`
 #'   returns `TRUE` invisibly if the cache was deleted, `FALSE` otherwise.

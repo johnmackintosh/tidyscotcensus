@@ -2,7 +2,7 @@
 % Please edit documentation in R/tables.R
 \name{census_table}
 \alias{census_table}
-\title{Get one census table, tidied}
+\title{Get one census table in tidy format}
 \usage{
 census_table(code, collapse_sym = " ")
 }

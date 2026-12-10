@@ -25,7 +25,7 @@ census_tables <- function(refresh = FALSE, quiet = FALSE) {
   tables_from_files(files)
 }
 
-#' Get one census table, tidied
+#' Get one census table in tidy format
 #'
 #' Finds a table by its code, downloading the NRS zip first if needed, and
 #' returns it in long format from [tidy_census()].
@@ -51,8 +51,8 @@ census_table <- function(code, collapse_sym = " ") {
 # Internal helpers ------------------------------------------------------------
 
 # NRS media URLs contain a hash and change when files are republished.
-# Each one can be overridden with an option, so a moved file doesn't need a
-# new package release.
+# Each one can be overridden with an option, so if a file moves, it doesn't mean a
+# new package release is required.
 census_urls <- function() {
   list(
     topic = getOption(

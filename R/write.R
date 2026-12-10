@@ -1,5 +1,5 @@
 # Internal writers used by census_export(). Both replace any existing data
-# for the same table code, so exporting again doesn't create duplicates.
+# for the same table code, so each export doesn't create duplicates of existing files.
 
 # One Parquet file per table code, named after the code (UV601.parquet),
 # written with nanoparquet.
@@ -54,7 +54,7 @@ write_duckdb_table <- function(data, con, table = "census_data") {
 }
 
 # On Windows, a file that's open somewhere else can't be overwritten, and
-# the error doesn't say so. Add a hint when that's the likely cause.
+# the error doesn't make this clear. Add a hint when that's the likely cause.
 windows_lock_hint <- function(dest) {
   if (.Platform$OS.type != "windows" || !file.exists(dest)) {
     return("")

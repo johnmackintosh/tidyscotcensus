@@ -29,9 +29,8 @@ other geographies such as settlement, locality and electoral ward
 Column names are the standard NRS ones (\code{CA2019}, \code{HBA2019}, \code{IA2019}
 and so on), so they'll match other datasets that use them. Each
 geography also gets a name column with \verb{_name} on the end, e.g.
-\code{CA2019_name} holds "Highland" where \code{CA2019} holds \code{S12000017}. Run
-\code{\link[=census_geographies]{census_geographies()}} to see what every column is, with a plain label
-for each (\code{council_area}, \code{hscp} and so on).
+\code{CA2019_name} is "Highland" where \code{CA2019} is \code{S12000017}. Run
+\code{\link[=census_geographies]{census_geographies()}} to see which columns are available.
 
 NRS assigns each output area to a higher area by where its centre point
 falls (best fit). Totals built up from output areas can therefore differ

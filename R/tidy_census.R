@@ -7,7 +7,7 @@
 #' only the rows that start with an output area code, and melts those into
 #' one row per output area per variable.
 #'
-#' Keeping only output area rows matters because some files (UV210b, UV601
+#' Keeping only the output area rows is important because some files (UV210b, UV601
 #' and UV602, for example) pad their title and note lines with commas to the
 #' full width of the table, so they can't be skipped by line shape alone.
 #'
@@ -15,16 +15,17 @@
 #' `header_5`. Header rows that are blank all the way across are dropped, and
 #' levels a table doesn't use are `NA`, so every table has the same columns.
 #'
-#' Each row also gets its total, so a percentage is one line of code:
+#' Each row also has its total, so you can calculate a percentage without a
+#' join.
 #'
-#' * `category` is the label from the header row that holds the categories:
-#'   the first row that varies and isn't age bands. In UV210b that's the
-#'   language skill, with age in the other header row.
-#' * `is_total` is `TRUE` on the table's total rows. The total is the first
-#'   label in the category row, e.g. "All people".
-#' * `total` is the total for the same output area and the same values in
-#'   every other header row, so in UV210b each age band gets its own total.
-#'   On total rows it's the row's own value.
+#' * `category` is the row's category, e.g. "Speaks English well". If a
+#'   table has more than one header row, it comes from the first one that
+#'   changes from column to column and isn't age bands.
+#' * `is_total` is `TRUE` on the total rows, e.g. "All people". Filter these
+#'   out before calculating percentages.
+#' * `total` is the matching total for that output area. In a table crossed
+#'   with age, like UV210b, it's the total for the same age band, not the
+#'   whole output area. On total rows, `total` and `value_num` are the same.
 #'
 #' Two quirks in the published files are handled here:
 #'

@@ -35,17 +35,17 @@ failed (\code{tidy}, \code{parquet} or \code{duckdb}) and the error message.
 }
 \description{
 Runs \code{\link[=tidy_census]{tidy_census()}} on each table in turn and writes the result straight
-to Parquet, DuckDB or both, so only one table is in memory at a time. If a
+to Parquet, DuckDB or both - only one table is in memory at a time. If a
 table fails, that is logged and the table is skipped; any remaining
 processing carries on.
 }
 \details{
-Parquet output is one file per table, named after its code
-(\code{UV601.parquet}), written with the nanoparquet package. DuckDB output is
-one \code{census_data} table in \code{census.duckdb}, written with the DBI and
-duckdb packages. Exporting a table again replaces it, so you can re-run
-without creating duplicates. On Windows, close anything that has an output
-file open before exporting again.
+Parquet output is stored as one file per table, named after its code
+(\code{UV601.parquet}), written with nanoparquet. DuckDB output is one
+\code{census_data} table in \code{census.duckdb}, written with DBI and duckdb.
+Exporting a table again replaces any existing version, so you can re-run
+without creating duplicates. On Windows, make sure all existing output
+files are closed before exporting, to avoid locks.
 
 With \code{lookup = TRUE} the output area lookup from \code{\link[=census_lookup]{census_lookup()}} is
 written alongside the data (\code{oa_lookup.parquet}, or an \code{oa_lookup} table

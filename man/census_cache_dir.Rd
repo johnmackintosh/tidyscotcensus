@@ -3,7 +3,7 @@
 \name{census_cache_dir}
 \alias{census_cache_dir}
 \alias{census_cache_clear}
-\title{Where downloaded and exported files are kept}
+\title{Find or clear the download and export folder}
 \usage{
 census_cache_dir()
 
@@ -17,10 +17,9 @@ census_cache_clear(ask = interactive())
 returns \code{TRUE} invisibly if the cache was deleted, \code{FALSE} otherwise.
 }
 \description{
-Downloads and exports go in the user cache directory from
-\code{\link[tools:userdir]{tools::R_user_dir()}}. Set
-\code{options(tidyscotcensus.cache_dir = "some/path")} to use a different
-folder, for example a shared drive.
+Downloads and exports default to the user cache directory from
+\code{\link[tools:userdir]{tools::R_user_dir()}}. Set a different location using
+\code{options(tidyscotcensus.cache_dir = "some/path")}.
 }
 \examples{
 census_cache_dir()
