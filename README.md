@@ -31,21 +31,21 @@ The output area code column (`OA2022`) is the key to joining to the separate NRS
 With this additional information you can easily home in on the area of Scotland that interests you.
 
 
-
-### 1. See what's there
-
-```r
-library(tidyscotcensus)
-
-tabs <- census_tables()
-tabs[grepl("Economic", title)]
-```
-
 `census_tables()` lists the 71 tables with their code and title. 
 The first time you use this function it downloads the NRS zip and caches it - subsequent queries hit the cache, so results are almost instant. 
 Use the `code` column (e.g. `UV601`) with the other package functions.
 
-### 2. Get a table
+
+### 1. View the tables
+
+```r
+library(tidyscotcensus)
+
+census_tables()
+tabs <- census_tables() 
+tabs[grepl("Economic", title)] 
+```
+### 2. Obtain a specific table
 
 ```r
 dt <- census_table("UV601")
@@ -65,7 +65,7 @@ This returns the table in long format, one row per output area per variable:
 | `value_num` | the value as a number. NRS marks suppressed or nil cells with `-`; those are `NA` here |
 | `total` | the total for the same output area, so percentages don't need a join |
 
-Every row carries its total, so a percentage is one line.
+Every row contains its relevant total value, so a percentage is straightforward to derive.
 With dplyr:
 
 ```r
@@ -87,7 +87,7 @@ The same code works for tables that cross two variables, like UV210b (English la
 There, `category` is the language skill, `header_2` is the age band, and `total` is the total for that age band, not the whole output area.
 
 The category row is worked out from the headers: it's the first header row that varies and isn't age bands. 
-Worth a quick look at `category` and `total` on a table you haven't used before.
+It suggested that you quickly check `category` and `total` on a table you haven't used before.
 If the total cell was suppressed, `total` is `NA`.
 
 ### 3. Add the geography
