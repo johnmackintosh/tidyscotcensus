@@ -2,32 +2,54 @@
 % Please edit documentation in R/tables.R
 \name{census_tables}
 \alias{census_tables}
-\title{List the census output area tables}
+\title{List the census tables}
 \usage{
 census_tables(refresh = FALSE, quiet = FALSE)
 }
 \arguments{
-\item{refresh}{Download the zip again even if a cached copy exists?}
+\item{refresh}{Set to \code{TRUE} to download the tables again, even if you
+already have a saved copy.}
 
-\item{quiet}{Suppress the download progress bar?}
+\item{quiet}{Set to \code{TRUE} to hide the download progress bar.}
 }
 \value{
-A data.table with one row per table: \code{code} (e.g. \code{UV601}),
-\code{title}, and \code{file}, the path to the downloaded CSV.
+A data.table with one row per table:
+\itemize{
+\item \code{code}: the table code, e.g. \code{UV601}. Pass this to \code{\link[=census_table]{census_table()}}.
+\item \code{title}: the table title, as NRS publishes it.
+\item \code{file}: where the table's CSV is saved on your computer.
+}
 }
 \description{
-Returns the 71 Scotland's Census 2022 topic tables published at output
-area level, with their codes and titles. The first call downloads the NRS
-zip and unzips it into \code{\link[=census_cache_dir]{census_cache_dir()}}; later calls use the cached
-copy.
+Shows the 71 Scotland's Census 2022 tables available at output area
+level, with their codes and titles. Use it to find the code for the table
+you want, then pass that code to \code{\link[=census_table]{census_table()}}.
 }
 \details{
-If NRS moves the zip, set \code{options(tidyscotcensus.topic_url = "...")} to
-the new link.
+The first time you run it, it downloads the tables from NRS as one zip
+file and saves them on your computer. After that it uses the saved copy,
+so it's quick. \code{\link[=census_cache_dir]{census_cache_dir()}} shows where they're saved.
 }
+\section{If the download fails}{
+
+NRS changes its download links when it republishes files. If the download
+fails, find the new link for the output area zip on the Scotland's Census
+website, then run \code{options(tidyscotcensus.topic_url = "the new link")}
+and try again.
+}
+
 \examples{
 \dontrun{
 tabs <- census_tables()
-tabs[grepl("Economic", title)]
+
+# find tables with a word in the title
+tabs[grepl("health", title, ignore.case = TRUE)]
+
+# the same with dplyr
+library(dplyr)
+tabs |> filter(grepl("health", title, ignore.case = TRUE))
 }
+}
+\seealso{
+\code{\link[=census_table]{census_table()}} to retrieve a table.
 }

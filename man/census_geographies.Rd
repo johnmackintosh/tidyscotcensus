@@ -2,22 +2,46 @@
 % Please edit documentation in R/lookup.R
 \name{census_geographies}
 \alias{census_geographies}
-\title{What the lookup columns are}
+\title{List the areas you can add}
 \usage{
 census_geographies()
 }
 \value{
-A data.table with one row per lookup column: \code{label} (a plain
-name, e.g. \code{hscp}), \code{column} (the NRS name, e.g. \code{IA2019}, which is
-what appears in the data), \code{description}, \code{has_name} (whether there's a
-matching \verb{_name} column) and \code{default} (whether
-\code{\link[=census_add_geography]{census_add_geography()}} adds it unless told otherwise).
+A data.table with one row per lookup column:
+\itemize{
+\item \code{label}: a short name, e.g. \code{hscp}. Use this or \code{column} in
+\code{\link[=census_add_geography]{census_add_geography()}}.
+\item \code{column}: the NRS column name, e.g. \code{IA2019}. This is the name you'll
+see in the data.
+\item \code{description}: what the column is, from the NRS file specification.
+\item \code{has_name}: \code{TRUE} if there's also a \verb{_name} column, e.g.
+\code{IA2019_name}.
+\item \code{default}: \code{TRUE} if \code{\link[=census_add_geography]{census_add_geography()}} adds it when you don't
+set \code{levels}.
+}
 }
 \description{
-Describes every column that \code{\link[=census_lookup]{census_lookup()}} returns, so you can find
-the geography you want without downloading anything. Give either the
-\code{label} or the NRS \code{column} name to \code{\link[=census_add_geography]{census_add_geography()}}.
+Lists every column in the output area lookup, with a short label and a
+description, so you can pick the areas to add with
+\code{\link[=census_add_geography]{census_add_geography()}}. It doesn't download anything.
+}
+\details{
+Most columns are areas, such as council, settlement or electoral ward. A
+few describe the output area itself: its SIMD 2020 rank, master postcode,
+grid reference and size.
 }
 \examples{
-census_geographies()
+areas <- census_geographies()
+areas
+
+# the areas added by default
+areas[default == TRUE]
+
+\dontrun{
+# add HSCP and electoral ward to a table
+census_add_geography(census_table("UV302"), levels = c("hscp", "ward"))
+}
+}
+\seealso{
+\code{\link[=census_add_geography]{census_add_geography()}} to add the areas to census data.
 }

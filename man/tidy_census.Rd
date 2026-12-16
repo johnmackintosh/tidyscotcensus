@@ -2,75 +2,63 @@
 % Please edit documentation in R/tidy_census.R
 \name{tidy_census}
 \alias{tidy_census}
-\title{Tidy one census output area CSV into long format}
+\title{Tidy an NRS output area CSV you already have}
 \usage{
 tidy_census(file, collapse_sym = " ")
 }
 \arguments{
-\item{file}{Path to one output area CSV file.}
+\item{file}{Path to one NRS output area CSV.}
 
-\item{collapse_sym}{Separator used when joining multi-row headers into one
-column name.}
+\item{collapse_sym}{The separator used when joining the heading rows into
+\code{variable}. A space by default.}
 }
 \value{
-A data.table with columns \code{OA2022}, \code{Code}, \code{variable} (the
-header rows joined into one name), \code{header_1} to \code{header_5} (the header
-rows kept apart, top row first), \code{category}, \code{is_total}, \code{value}
-(character, as published), \code{value_num} (numeric; \code{"-"} becomes \code{NA}) and
-\code{total}.
+A data.table with the same columns as \code{\link[=census_table]{census_table()}}.
 }
 \description{
-The NRS output area files are wide, with 3 lines of title text at the top,
-a column header that can span up to 5 rows, and a few lines of notes at
-the bottom. \code{tidy_census()} reads the file once, pulls out the header rows
-(the rows with an empty first cell), joins them into column names, keeps
-only the rows that start with an output area code, and melts those into
-one row per output area per variable.
+Reads one NRS census output area CSV from your computer and returns it in
+the same long format as \code{\link[=census_table]{census_table()}}, with the same columns. Use it
+if you've already downloaded the CSVs yourself. Otherwise use
+\code{\link[=census_table]{census_table()}}, which downloads the file and runs this for you.
 }
 \details{
-Keeping only the output area rows is important because some files (UV210b, UV601
-and UV602, for example) pad their title and note lines with commas to the
-full width of the table, so they can't be skipped by line shape alone.
-
-The header rows are also kept apart, in \code{header_1} (the top row) to
-\code{header_5}. Header rows that are blank all the way across are dropped, and
-levels a table doesn't use are \code{NA}, so every table has the same columns.
-
-Each row also has its total, so you can calculate a percentage without a
-join.
-\itemize{
-\item \code{category} is the row's category, e.g. "Speaks English well". If a
-table has more than one header row, it comes from the first one that
-changes from column to column and isn't age bands.
-\item \code{is_total} is \code{TRUE} on the total rows, e.g. "All people". Filter these
-out before calculating percentages.
-\item \code{total} is the matching total for that output area. In a table crossed
-with age, like UV210b, it's the total for the same age band, not the
-whole output area. On total rows, \code{total} and \code{value_num} are the same.
-}
-
-Two quirks in the published files are handled here:
-\itemize{
-\item a header cell reading \code{Mar-15} is the age band \code{3 - 15} after Excel
-turned it into a date (UV210b), so it's put back to \code{3 - 15}
-\item a table with fewer output areas than a complete table (46,363) gives a
-warning. UV608, for example, contains a single output area as
-published. The data is still returned. The expected count can be
-changed with \code{options(tidyscotcensus.expected_oas = ...)}.
-}
-
-Most of the time you won't call this directly: \code{\link[=census_table]{census_table()}} finds a
-table by its code and tidies it for you. Use \code{tidy_census()} on an NRS
-output area CSV you already have.
-
-The dataset code (e.g. \code{UV601}) comes from the file name, so keep the NRS
+The table code (e.g. \code{UV302}) comes from the file name, so keep the NRS
 file names, or at least the \code{CODE - title.csv} pattern.
+
+\code{\link[=census_table]{census_table()}} explains each column, how the totals work, and the
+quirks in the NRS files that are fixed along the way.
 }
+\section{How the file is read}{
+
+The NRS files have a few lines of title text at the top, a heading that
+can run over up to five rows, and notes at the bottom. Some files (UV210b,
+UV601 and UV602) also pad the title and note lines with commas. The
+heading rows are joined into column names, and only rows that start with
+an output area code are kept, so no title or note text ends up in the
+data.
+
+A table with fewer than 46,363 output areas gives a warning, but the data
+is still returned. To check for a different number, set
+\code{options(tidyscotcensus.expected_oas = ...)}.
+}
+
 \examples{
 \dontrun{
 dt <- tidy_census("UV210b - English language skills (6) by age (6).csv")
 
 # percentages, leaving out the total rows
 dt[is_total == FALSE, pct := 100 * value_num / total]
+
+# a few CSVs from one folder, into one table. All 71 tables together come
+# to well over 100 million rows, so for that use census_export() instead.
+files <- list.files("my_census_files", pattern = "[.]csv$", full.names = TRUE)
+dt <- data.table::rbindlist(lapply(files, tidy_census))
+
+# the same with dplyr
+library(dplyr)
+dt <- bind_rows(lapply(files, tidy_census))
 }
+}
+\seealso{
+\code{\link[=census_table]{census_table()}} to download and tidy a table in one step.
 }

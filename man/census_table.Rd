@@ -2,28 +2,98 @@
 % Please edit documentation in R/tables.R
 \name{census_table}
 \alias{census_table}
-\title{Get one census table in tidy format}
+\title{Retrieve a census table}
 \usage{
 census_table(code, collapse_sym = " ")
 }
 \arguments{
-\item{code}{A table code from \code{\link[=census_tables]{census_tables()}}, e.g. \code{"UV601"}. Case
-doesn't matter.}
+\item{code}{A table code from \code{\link[=census_tables]{census_tables()}}, e.g. \code{"UV302"}. Upper or
+lower case both work.}
 
-\item{collapse_sym}{Passed to \code{\link[=tidy_census]{tidy_census()}}.}
+\item{collapse_sym}{The separator used when joining the heading rows into
+\code{variable}. A space by default.}
 }
 \value{
-A data.table with columns \code{OA2022}, \code{Code}, \code{variable},
-\code{header_1} to \code{header_5}, \code{category}, \code{is_total}, \code{value}, \code{value_num}
-and \code{total}. See \code{\link[=tidy_census]{tidy_census()}}.
+A data.table with the columns listed above.
 }
 \description{
-Finds a table by its code, downloading the NRS zip first if needed, and
-returns it in long format from \code{\link[=tidy_census]{tidy_census()}}.
+Returns one census table by its code, in long format: one row for each
+output area and each column of the published table. This is the function
+you'll use most. Find the code with \code{\link[=census_tables]{census_tables()}}.
 }
+\details{
+Every row comes with its total, so you can work out a percentage in one
+step, with no join. See the examples.
+}
+\section{Columns}{
+
+\itemize{
+\item \code{OA2022}: the 2022 output area code. Use it to add council, HSCP and
+other areas with \code{\link[=census_add_geography]{census_add_geography()}}.
+\item \code{Code}: the table code, e.g. \code{UV302}.
+\item \code{variable}: the published column heading. NRS splits headings over up
+to five rows, and these are joined into one name.
+\item \code{header_1} to \code{header_5}: the same heading rows kept separate, top row
+first. Rows a table doesn't use are \code{NA}.
+\item \code{category}: the category for the row. If the heading has more than one
+row, it comes from the first row that changes from column to column and
+isn't age bands.
+\item \code{is_total}: \code{TRUE} on the total rows, e.g. "All people". Filter these
+out before working out percentages. In data.table, use
+\code{dt[!(is_total)]} or \code{dt[is_total == FALSE]}: \code{dt[!is_total]} doesn't
+work, because data.table reads it as a join, not a filter.
+\item \code{value}: the value as published, as text.
+\item \code{value_num}: the value as a number. NRS uses \code{-} for nil or suppressed
+cells, and those are \code{NA} here.
+\item \code{total}: the total for the same output area. In a table that's also
+broken down by age, like UV210b, it's the total for the same age band,
+not the whole output area. On total rows, \code{total} and \code{value_num} are
+the same.
+}
+}
+
+\section{Before you rely on the totals}{
+
+The category row is picked automatically, so check \code{category} and \code{total}
+on a table you haven't used before.
+
+NRS added a small amount of noise to the census counts to protect
+privacy (cell key perturbation). A category can come out a few above its
+total, by up to 7, so a percentage can go slightly over 100.
+}
+
+\section{Quirks in the NRS files}{
+
+\itemize{
+\item UV608 has a single output area as published, so it gives a warning.
+The data is still returned.
+\item In UV210b, the age band "3 - 15" was published as \code{Mar-15}. It's put
+back to "3 - 15".
+\item UV211b's code is \code{Uv211b}, with a lower-case "v", as published.
+\code{census_table("UV211b")} still finds it.
+}
+}
+
 \examples{
 \dontrun{
-dt <- census_table("UV601")
-dt
+dt <- census_table("UV302")
+
+# percentage in each category, leaving out the total rows
+dt[is_total == FALSE, pct := 100 * value_num / total]
+# note: dt[!is_total] doesn't work in data.table; use dt[!(is_total)]
+
+# the same with dplyr
+library(dplyr)
+census_table("UV302") |>
+  filter(!is_total) |>
+  mutate(pct = 100 * value_num / total)
+
+# a table also broken down by age: each age band has its own total
+eng <- census_table("UV210b")
+eng[is_total == FALSE, pct := 100 * value_num / total]
+eng[OA2022 == "S00135307", .(category, header_2, value_num, total, pct)]
 }
+}
+\seealso{
+\code{\link[=census_add_geography]{census_add_geography()}} to add council, HSCP and other areas.
 }

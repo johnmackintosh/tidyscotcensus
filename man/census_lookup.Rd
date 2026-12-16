@@ -2,56 +2,89 @@
 % Please edit documentation in R/lookup.R
 \name{census_lookup}
 \alias{census_lookup}
-\title{Lookup from 2022 output areas to higher geographies}
+\title{Retrieve the output area lookup}
 \usage{
 census_lookup(refresh = FALSE, quiet = FALSE)
 }
 \arguments{
-\item{refresh}{Download again even if a cached copy exists?}
+\item{refresh}{Set to \code{TRUE} to download the files again, even if you
+already have saved copies.}
 
-\item{quiet}{Suppress the download progress bar?}
+\item{quiet}{Set to \code{TRUE} to hide the download progress bar.}
 }
 \value{
-A data.table with one row per 2022 output area, keyed on \code{OA2022}.
+A data.table with one row for each of the 46,363 output areas,
+sorted by \code{OA2022}.
 }
 \description{
-Downloads two NRS files (cached after the first call) and joins them on
-the output area code:
+Retrieves the NRS lookup that shows which council, health board, HSCP, data
+zone and intermediate zone each 2022 output area belongs to, along with
+other areas such as settlement and electoral ward. There's one row per
+output area.
 }
 \details{
+You don't usually need to call this yourself, because
+\code{\link[=census_add_geography]{census_add_geography()}} uses it for you. Call it to work with the lookup
+on its own, to join it to other data, or to retrieve it once and reuse it
+across several tables.
+
+The first time you run it, it downloads two NRS files and saves them on
+your computer. After that it uses the saved copies.
+
+Columns use the standard NRS names, e.g. \code{CA2019} for council area, and
+most areas also have a name column, e.g. \code{CA2019_name}.
+\code{\link[=census_geographies]{census_geographies()}} describes every column.
+}
+\section{Notes}{
+
 \itemize{
-\item the 2022 Census Index "Output Area to Higher Area" table, which has the
-council area, health board, health and social care partnership, and
-other geographies such as settlement, locality and electoral ward
-\item the output area 2022 to data zone 2022 and intermediate zone 2022 lookup
+\item NRS puts each output area in the larger area that its centre point
+falls in. So totals you add up from output areas can differ slightly
+from figures NRS publishes for a council or health board directly.
+\item Codes are text. \code{SIMD2020}, \code{Easting}, \code{Northing}, \code{Hect} and \code{SqKM}
+are numbers.
+\item Where an output area isn't in any area of a type, e.g. it's outside any
+settlement, the code is \code{NA}.
+}
 }
 
-Column names are the standard NRS ones (\code{CA2019}, \code{HBA2019}, \code{IA2019}
-and so on), so they'll match other datasets that use them. Each
-geography also gets a name column with \verb{_name} on the end, e.g.
-\code{CA2019_name} is "Highland" where \code{CA2019} is \code{S12000017}. Run
-\code{\link[=census_geographies]{census_geographies()}} to see which columns are available.
+\section{If the download fails}{
 
-NRS assigns each output area to a higher area by where its centre point
-falls (best fit). Totals built up from output areas can therefore differ
-slightly from figures built from postcodes or published for the higher
-area directly.
-
-Codes are kept as text. \code{SIMD2020}, \code{Easting}, \code{Northing}, \code{Hect} and
-\code{SqKM} are numbers. Blank codes, for example \code{CSETT2022} for an output
-area outside any settlement, are \code{NA}.
-
-If NRS moves either file, set \code{tidyscotcensus.index_url} or
-\code{tidyscotcensus.dz_iz_url}. If the index zip changes its file names, set
-\code{tidyscotcensus.index_pattern} to a regex matching the higher area file.
+NRS changes its download links when it republishes files. Find the new
+link and set the matching option, then try again:
+\itemize{
+\item \code{options(tidyscotcensus.index_url = "the new link")} for the Census
+2022 index zip.
+\item \code{options(tidyscotcensus.dz_iz_url = "the new link")} for the output
+area to data zone and intermediate zone lookup.
 }
+
+If the index zip downloads but its file names have changed, set
+\code{options(tidyscotcensus.index_pattern = "...")} to a regular expression
+that matches the name of the output area to higher area file.
+}
+
 \examples{
 \dontrun{
-lookup <- census_lookup()
-lookup[CA2019_name == "Highland", .N, by = IA2019_name]
+lk <- census_lookup()
+
+# output areas in each HSCP within NHS Grampian
+lk[HBA2019_name == "Grampian", .N, by = IA2019_name]
+
+# the same for NHS Tayside, with dplyr
+library(dplyr)
+lk |> filter(HBA2019_name == "Tayside") |> count(IA2019_name)
+
+# data zones and intermediate zones in Fife
+lk[CA2019_name == "Fife",
+   .(data_zones = uniqueN(DZ22), intermediate_zones = uniqueN(IZ22))]
+
+# retrieve the lookup once and reuse it for several tables
+uv302 <- census_add_geography(census_table("UV302"), lookup = lk)
+uv402 <- census_add_geography(census_table("UV402"), lookup = lk)
 }
 }
 \seealso{
 \code{\link[=census_geographies]{census_geographies()}} for what each column is,
-\code{\link[=census_add_geography]{census_add_geography()}} to join it onto census data.
+\code{\link[=census_add_geography]{census_add_geography()}} to add areas to census data.
 }

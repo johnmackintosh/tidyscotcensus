@@ -3,24 +3,47 @@
 \name{census_cache_dir}
 \alias{census_cache_dir}
 \alias{census_cache_clear}
-\title{Find or clear the download and export folder}
+\title{Find or clear saved downloads}
 \usage{
 census_cache_dir()
 
 census_cache_clear(ask = interactive())
 }
 \arguments{
-\item{ask}{Ask before deleting? Defaults to \code{TRUE} in interactive sessions.}
+\item{ask}{Set to \code{FALSE} to delete without asking first. In an
+interactive session you're asked by default.}
 }
 \value{
-\code{census_cache_dir()} returns the path. \code{census_cache_clear()}
-returns \code{TRUE} invisibly if the cache was deleted, \code{FALSE} otherwise.
+\code{census_cache_dir()} returns the folder path.
+\code{census_cache_clear()} returns \code{TRUE}, invisibly, if the folder was
+deleted, and \code{FALSE} if there was nothing to delete or you said no.
 }
 \description{
-Downloads and exports default to the user cache directory from
-\code{\link[tools:userdir]{tools::R_user_dir()}}. Set a different location using
-\code{options(tidyscotcensus.cache_dir = "some/path")}.
+\code{census_cache_dir()} returns the folder where tidyscotcensus saves the
+files it downloads from NRS. \code{\link[=census_export]{census_export()}} saves there too, unless you
+choose another folder. \code{census_cache_clear()} deletes that folder and
+everything in it.
+}
+\details{
+Clear it to free up space, or to start again after NRS republishes its
+files. The next call to \code{\link[=census_tables]{census_tables()}}, \code{\link[=census_table]{census_table()}} or
+\code{\link[=census_lookup]{census_lookup()}} downloads the files again. Clearing it also deletes any
+exports saved in the default folder.
+
+By default the folder is in your user cache directory, from
+\code{\link[tools:userdir]{tools::R_user_dir()}}. To use a different folder, e.g. on a shared drive,
+run \code{options(tidyscotcensus.cache_dir = "path/to/folder")} before you
+download anything. Add that line to your \code{.Rprofile} to use it every
+session.
 }
 \examples{
 census_cache_dir()
+
+\dontrun{
+# see what's saved
+list.files(census_cache_dir(), recursive = TRUE)
+
+# delete it all
+census_cache_clear()
+}
 }

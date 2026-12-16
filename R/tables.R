@@ -1,22 +1,38 @@
-#' List the census output area tables
+#' List the census tables
 #'
-#' Returns the 71 Scotland's Census 2022 topic tables published at output
-#' area level, with their codes and titles. The first call downloads the NRS
-#' zip and unzips it into [census_cache_dir()]; later calls use the cached
-#' copy.
+#' Shows the 71 Scotland's Census 2022 tables available at output area
+#' level, with their codes and titles. Use it to find the code for the table
+#' you want, then pass that code to [census_table()].
 #'
-#' If NRS moves the zip, set `options(tidyscotcensus.topic_url = "...")` to
-#' the new link.
+#' The first time you run it, it downloads the tables from NRS as one zip
+#' file and saves them on your computer. After that it uses the saved copy,
+#' so it's quick. [census_cache_dir()] shows where they're saved.
 #'
-#' @param refresh Download the zip again even if a cached copy exists?
-#' @param quiet Suppress the download progress bar?
-#' @return A data.table with one row per table: `code` (e.g. `UV601`),
-#'   `title`, and `file`, the path to the downloaded CSV.
+#' @section If the download fails:
+#' NRS changes its download links when it republishes files. If the download
+#' fails, find the new link for the output area zip on the Scotland's Census
+#' website, then run `options(tidyscotcensus.topic_url = "the new link")`
+#' and try again.
+#'
+#' @param refresh Set to `TRUE` to download the tables again, even if you
+#'   already have a saved copy.
+#' @param quiet Set to `TRUE` to hide the download progress bar.
+#' @return A data.table with one row per table:
+#'   * `code`: the table code, e.g. `UV601`. Pass this to [census_table()].
+#'   * `title`: the table title, as NRS publishes it.
+#'   * `file`: where the table's CSV is saved on your computer.
+#' @seealso [census_table()] to retrieve a table.
 #' @export
 #' @examples
 #' \dontrun{
 #' tabs <- census_tables()
-#' tabs[grepl("Economic", title)]
+#'
+#' # find tables with a word in the title
+#' tabs[grepl("health", title, ignore.case = TRUE)]
+#'
+#' # the same with dplyr
+#' library(dplyr)
+#' tabs |> filter(grepl("health", title, ignore.case = TRUE))
 #' }
 census_tables <- function(refresh = FALSE, quiet = FALSE) {
   checkmate::assert_flag(refresh)
@@ -25,22 +41,79 @@ census_tables <- function(refresh = FALSE, quiet = FALSE) {
   tables_from_files(files)
 }
 
-#' Get one census table in tidy format
+#' Retrieve a census table
 #'
-#' Finds a table by its code, downloading the NRS zip first if needed, and
-#' returns it in long format from [tidy_census()].
+#' Returns one census table by its code, in long format: one row for each
+#' output area and each column of the published table. This is the function
+#' you'll use most. Find the code with [census_tables()].
 #'
-#' @param code A table code from [census_tables()], e.g. `"UV601"`. Case
-#'   doesn't matter.
-#' @param collapse_sym Passed to [tidy_census()].
-#' @return A data.table with columns `OA2022`, `Code`, `variable`,
-#'   `header_1` to `header_5`, `category`, `is_total`, `value`, `value_num`
-#'   and `total`. See [tidy_census()].
+#' Every row comes with its total, so you can work out a percentage in one
+#' step, with no join. See the examples.
+#'
+#' @section Columns:
+#' * `OA2022`: the 2022 output area code. Use it to add council, HSCP and
+#'   other areas with [census_add_geography()].
+#' * `Code`: the table code, e.g. `UV302`.
+#' * `variable`: the published column heading. NRS splits headings over up
+#'   to five rows, and these are joined into one name.
+#' * `header_1` to `header_5`: the same heading rows kept separate, top row
+#'   first. Rows a table doesn't use are `NA`.
+#' * `category`: the category for the row. If the heading has more than one
+#'   row, it comes from the first row that changes from column to column and
+#'   isn't age bands.
+#' * `is_total`: `TRUE` on the total rows, e.g. "All people". Filter these
+#'   out before working out percentages. In data.table, use
+#'   `dt[!(is_total)]` or `dt[is_total == FALSE]`: `dt[!is_total]` doesn't
+#'   work, because data.table reads it as a join, not a filter.
+#' * `value`: the value as published, as text.
+#' * `value_num`: the value as a number. NRS uses `-` for nil or suppressed
+#'   cells, and those are `NA` here.
+#' * `total`: the total for the same output area. In a table that's also
+#'   broken down by age, like UV210b, it's the total for the same age band,
+#'   not the whole output area. On total rows, `total` and `value_num` are
+#'   the same.
+#'
+#' @section Before you rely on the totals:
+#' The category row is picked automatically, so check `category` and `total`
+#' on a table you haven't used before.
+#'
+#' NRS added a small amount of noise to the census counts to protect
+#' privacy (cell key perturbation). A category can come out a few above its
+#' total, by up to 7, so a percentage can go slightly over 100.
+#'
+#' @section Quirks in the NRS files:
+#' * UV608 has a single output area as published, so it gives a warning.
+#'   The data is still returned.
+#' * In UV210b, the age band "3 - 15" was published as `Mar-15`. It's put
+#'   back to "3 - 15".
+#' * UV211b's code is `Uv211b`, with a lower-case "v", as published.
+#'   `census_table("UV211b")` still finds it.
+#'
+#' @param code A table code from [census_tables()], e.g. `"UV302"`. Upper or
+#'   lower case both work.
+#' @param collapse_sym The separator used when joining the heading rows into
+#'   `variable`. A space by default.
+#' @return A data.table with the columns listed above.
+#' @seealso [census_add_geography()] to add council, HSCP and other areas.
 #' @export
 #' @examples
 #' \dontrun{
-#' dt <- census_table("UV601")
-#' dt
+#' dt <- census_table("UV302")
+#'
+#' # percentage in each category, leaving out the total rows
+#' dt[is_total == FALSE, pct := 100 * value_num / total]
+#' # note: dt[!is_total] doesn't work in data.table; use dt[!(is_total)]
+#'
+#' # the same with dplyr
+#' library(dplyr)
+#' census_table("UV302") |>
+#'   filter(!is_total) |>
+#'   mutate(pct = 100 * value_num / total)
+#'
+#' # a table also broken down by age: each age band has its own total
+#' eng <- census_table("UV210b")
+#' eng[is_total == FALSE, pct := 100 * value_num / total]
+#' eng[OA2022 == "S00135307", .(category, header_2, value_num, total, pct)]
 #' }
 census_table <- function(code, collapse_sym = " ") {
   checkmate::assert_string(code, min.chars = 1L)

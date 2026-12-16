@@ -2,7 +2,7 @@
 % Please edit documentation in R/lookup.R
 \name{census_add_geography}
 \alias{census_add_geography}
-\title{Add higher geographies to census data}
+\title{Add council, HSCP and other areas to census data}
 \usage{
 census_add_geography(
   data,
@@ -11,40 +11,84 @@ census_add_geography(
 )
 }
 \arguments{
-\item{data}{A data.table from \code{\link[=census_table]{census_table()}} or \code{\link[=tidy_census]{tidy_census()}}, or
-anything with an \code{OA2022} column.}
+\item{data}{A table from \code{\link[=census_table]{census_table()}}, or anything with an \code{OA2022}
+column.}
 
-\item{levels}{Geographies to add, by label or NRS column name, in any
-mix. See \code{\link[=census_geographies]{census_geographies()}} for both. \code{"all"} adds everything.}
+\item{levels}{The areas to add, by short label (e.g. \code{"hscp"}) or NRS
+column name (e.g. \code{"IA2019"}), in any mix. \code{"all"} adds every one.
+\code{\link[=census_geographies]{census_geographies()}} lists both.}
 
-\item{lookup}{A lookup from \code{\link[=census_lookup]{census_lookup()}}. Read from the cache (or
-downloaded) if you don't supply one.}
+\item{lookup}{The output area lookup from \code{\link[=census_lookup]{census_lookup()}}. You only need
+this when adding areas to several tables: retrieve the lookup once and pass
+it in each time. Otherwise it's read from the saved copy, or downloaded
+the first time.}
 }
 \value{
-\code{data} with the lookup columns joined on, as a new data.table.
+\code{data} with the area columns added, as a new data.table.
 }
 \description{
-Joins geography columns from \code{\link[=census_lookup]{census_lookup()}} onto census data by output
-area, so you can filter or summarise by council, health board, HSCP, data
-zone or any of the other geographies. Ask for them by plain label
-(\code{"hscp"}) or by NRS column name (\code{"IA2019"}); either way the data gets
-the NRS columns, \code{IA2019} and its name column \code{IA2019_name}.
+Adds the areas each output area belongs to, such as council, health
+board, HSCP, data zone and intermediate zone, so you can filter or
+summarise census data by them. Use it on a table from \code{\link[=census_table]{census_table()}}.
 }
 \details{
-The default adds council area, health board, HSCP, and 2022 data zone and
-intermediate zone. The data is one row per output area per variable, so
-every extra column is repeated on a lot of rows: add only what you need.
-If \code{data} already has any of the columns being added, they're replaced.
+Each area comes as two columns: the NRS code (e.g. \code{CA2019}) and its name
+(e.g. \code{CA2019_name}). The code columns use the standard NRS names, so
+they'll join to other datasets that use them.
+
+By default it adds council area, health board, HSCP, 2022 data zone and
+2022 intermediate zone. Ask for others, such as settlement, locality or
+electoral ward, with \code{levels}. \code{\link[=census_geographies]{census_geographies()}} lists them all.
+
+The data has a row for every output area and every column of the table,
+so each area you add is repeated on a lot of rows. Add only the ones you
+need. If \code{data} already has any of the columns being added, they're
+replaced.
 }
 \examples{
 \dontrun{
-dt <- census_table("UV601")
+uv302 <- census_table("UV302")
 
-# council area, health board, HSCP, data zone, intermediate zone
-census_add_geography(dt)
+# council, health board, HSCP, data zone and intermediate zone
+dt <- census_add_geography(uv302)
+
+# Glasgow City: count and percentage for each category
+gla <- dt[CA2019_name == "Glasgow City",
+          .(n = sum(value_num, na.rm = TRUE), total = sum(total, na.rm = TRUE)),
+          by = category]
+gla[, pct := 100 * n / total]
+
+# the same with dplyr
+library(dplyr)
+dt |>
+  filter(CA2019_name == "Glasgow City") |>
+  summarise(n = sum(value_num, na.rm = TRUE),
+            total = sum(total, na.rm = TRUE),
+            .by = category) |>
+  mutate(pct = 100 * n / total)
+
+# A table also broken down by age, like UV210b, has a column for every
+# category in every age band, plus one for all ages. Grouping by category
+# alone adds the age bands and the all-ages column together, so every
+# person is counted twice. Add header_2 (the age band) to the grouping to
+# keep each age band separate.
+eng <- census_add_geography(census_table("UV210b"))
+dun_age <- eng[CA2019_name == "Dundee City",
+               .(n = sum(value_num, na.rm = TRUE), total = sum(total, na.rm = TRUE)),
+               by = .(category, header_2)]
+dun_age[, pct := 100 * n / total]
 
 # just HSCP and settlement: these two lines do the same thing
-census_add_geography(dt, levels = c("hscp", "settlement"))
-census_add_geography(dt, levels = c("IA2019", "CSETT2022"))
+census_add_geography(uv302, levels = c("hscp", "settlement"))
+census_add_geography(uv302, levels = c("IA2019", "CSETT2022"))
+
+# several tables: retrieve the lookup once and reuse it
+lk <- census_lookup()
+uv302 <- census_add_geography(census_table("UV302"), lookup = lk)
+uv402 <- census_add_geography(census_table("UV402"), lookup = lk)
 }
+}
+\seealso{
+\code{\link[=census_geographies]{census_geographies()}} for the list of areas, \code{\link[=census_lookup]{census_lookup()}}
+for the lookup on its own.
 }

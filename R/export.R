@@ -1,45 +1,76 @@
-#' Export census tables to Parquet or DuckDB
+#' Save census tables to Parquet or DuckDB
 #'
-#' Runs [tidy_census()] on each table in turn and writes the result straight
-#' to Parquet, DuckDB or both - only one table is in memory at a time. If a
-#' table fails, that is logged and the table is skipped; any remaining
-#' processing carries on.
+#' Saves census tables as Parquet files, a DuckDB database, or both, so you
+#' can query them later without reading the CSVs again. Use it when you want
+#' several tables, or all 71, in one place.
 #'
-#' Parquet output is stored as one file per table, named after its code
-#' (`UV601.parquet`), written with nanoparquet. DuckDB output is one
-#' `census_data` table in `census.duckdb`, written with DBI and duckdb.
-#' Exporting a table again replaces any existing version, so you can re-run
-#' without creating duplicates. On Windows, make sure all existing output
-#' files are closed before exporting, to avoid locks.
+#' Each table is saved with the same columns as [census_table()]. Tables are
+#' done one at a time, so only one is in memory at once. If a table fails,
+#' it's skipped and listed in the result, and the rest carry on.
 #'
-#' With `lookup = TRUE` the output area lookup from [census_lookup()] is
-#' written alongside the data (`oa_lookup.parquet`, or an `oa_lookup` table
-#' in DuckDB), so you can join to council, HSCP or data zone and filter
-#' there.
+#' @section Where the files go:
+#' * Parquet: one file per table in `dir/parquet`, named after the table
+#'   code, e.g. `UV302.parquet`.
+#' * DuckDB: every table you export goes into a single `census_data` table
+#'   in `dir/census.duckdb`. Filter on `Code` to return one table.
+#' * With `lookup = TRUE`, the output area lookup from [census_lookup()] is
+#'   saved too: `dir/oa_lookup.parquet`, or an `oa_lookup` table in DuckDB.
+#'   Join it on `OA2022` to filter by council, HSCP, data zone and so on.
 #'
-#' @param codes Table codes to export, e.g. `c("UV601", "UV602")`. `NULL`,
-#'   the default, exports all of them. See [census_tables()].
-#' @param format `"parquet"`, `"duckdb"`, or both (the default).
-#' @param dir Output folder. Parquet goes in `dir/parquet`, one file per
-#'   table, and DuckDB in `dir/census.duckdb`.
-#' @param lookup Also write the output area lookup?
-#' @param collapse_sym Passed to [tidy_census()].
-#' @param progress Show a progress bar?
-#' @return A list, invisibly: `parquet` and `duckdb` paths (or `NULL`), and
-#'   `errors`, a data.table of any files that failed, the stage that
-#'   failed (`tidy`, `parquet` or `duckdb`) and the error message.
+#' @section Notes:
+#' * Exporting a table again replaces it, so you can re-run without
+#'   creating duplicates.
+#' * On Windows, a file that's open somewhere else can't be replaced. Close
+#'   any DuckDB connection or program using the output files before
+#'   exporting again.
+#' * If the DuckDB file was made by an older version of tidyscotcensus with
+#'   different columns, the export stops with an error. Delete the file and
+#'   export again.
+#' * Parquet needs the nanoparquet package. DuckDB needs DBI and duckdb.
+#'
+#' @param codes Table codes to save, e.g. `c("UV302", "UV402")`. Leave as
+#'   `NULL` to save all 71. [census_tables()] lists the codes.
+#' @param format `"parquet"`, `"duckdb"`, or both, which is the default.
+#' @param dir The folder to save to. By default, an `export` folder inside
+#'   [census_cache_dir()].
+#' @param lookup Set to `TRUE` to save the output area lookup as well.
+#' @param collapse_sym The separator used when joining the heading rows into
+#'   `variable`, as in [census_table()].
+#' @param progress Set to `FALSE` to hide the progress bar.
+#' @return A list, returned invisibly:
+#'   * `parquet`: the Parquet folder, or `NULL` if you didn't save Parquet.
+#'   * `duckdb`: the DuckDB file, or `NULL` if you didn't save DuckDB.
+#'   * `errors`: a data.table of any tables that failed, with the file, the
+#'     step that failed (`tidy`, `parquet` or `duckdb`) and the error
+#'     message. Empty if everything worked.
+#' @seealso [census_table()] for the columns.
 #' @export
 #' @examples
 #' \dontrun{
-#' # all 71 tables, to Parquet and DuckDB
-#' res <- census_export()
+#' # all 71 tables, as Parquet and DuckDB, with the lookup
+#' res <- census_export(lookup = TRUE)
 #' res$errors
 #'
-#' # DuckDB only, with the geography lookup
-#' res <- census_export(format = "duckdb", lookup = TRUE)
+#' # just two tables, Parquet only
+#' res <- census_export(c("UV302", "UV402"), format = "parquet")
+#' uv302 <- nanoparquet::read_parquet(file.path(res$parquet, "UV302.parquet"))
 #'
-#' # a couple of tables
-#' res <- census_export(c("UV601", "UV602"))
+#' # query the DuckDB file: percentage in each category of UV302, for each
+#' # HSCP in NHS Lothian
+#' res <- census_export("UV302", format = "duckdb", lookup = TRUE)
+#' con <- DBI::dbConnect(duckdb::duckdb(dbdir = res$duckdb, read_only = TRUE))
+#' DBI::dbGetQuery(con, "
+#'   SELECT l.IA2019_name, c.category,
+#'          sum(c.value_num) AS n,
+#'          sum(c.total) AS total,
+#'          round(100 * sum(c.value_num) / sum(c.total), 1) AS pct
+#'   FROM census_data c
+#'   JOIN oa_lookup l USING (OA2022)
+#'   WHERE c.Code = 'UV302' AND NOT c.is_total AND l.HBA2019_name = 'Lothian'
+#'   GROUP BY ALL
+#'   ORDER BY ALL
+#' ")
+#' DBI::dbDisconnect(con)
 #' }
 census_export <- function(codes = NULL,
                           format = c("parquet", "duckdb"),

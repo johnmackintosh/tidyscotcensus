@@ -1,42 +1,69 @@
-#' Lookup from 2022 output areas to higher geographies
+#' Retrieve the output area lookup
 #'
-#' Downloads two NRS files (cached after the first call) and joins them on
-#' the output area code:
+#' Retrieves the NRS lookup that shows which council, health board, HSCP, data
+#' zone and intermediate zone each 2022 output area belongs to, along with
+#' other areas such as settlement and electoral ward. There's one row per
+#' output area.
 #'
-#' * the 2022 Census Index "Output Area to Higher Area" table, which has the
-#'   council area, health board, health and social care partnership, and
-#'   other geographies such as settlement, locality and electoral ward
-#' * the output area 2022 to data zone 2022 and intermediate zone 2022 lookup
+#' You don't usually need to call this yourself, because
+#' [census_add_geography()] uses it for you. Call it to work with the lookup
+#' on its own, to join it to other data, or to retrieve it once and reuse it
+#' across several tables.
 #'
-#' Column names are the standard NRS ones (`CA2019`, `HBA2019`, `IA2019`
-#' and so on), so they'll match other datasets that use them. Each
-#' geography also gets a name column with `_name` on the end, e.g.
-#' `CA2019_name` is "Highland" where `CA2019` is `S12000017`. Run
-#' [census_geographies()] to see which columns are available.
+#' The first time you run it, it downloads two NRS files and saves them on
+#' your computer. After that it uses the saved copies.
 #'
-#' NRS assigns each output area to a higher area by where its centre point
-#' falls (best fit). Totals built up from output areas can therefore differ
-#' slightly from figures built from postcodes or published for the higher
-#' area directly.
+#' Columns use the standard NRS names, e.g. `CA2019` for council area, and
+#' most areas also have a name column, e.g. `CA2019_name`.
+#' [census_geographies()] describes every column.
 #'
-#' Codes are kept as text. `SIMD2020`, `Easting`, `Northing`, `Hect` and
-#' `SqKM` are numbers. Blank codes, for example `CSETT2022` for an output
-#' area outside any settlement, are `NA`.
+#' @section Notes:
+#' * NRS puts each output area in the larger area that its centre point
+#'   falls in. So totals you add up from output areas can differ slightly
+#'   from figures NRS publishes for a council or health board directly.
+#' * Codes are text. `SIMD2020`, `Easting`, `Northing`, `Hect` and `SqKM`
+#'   are numbers.
+#' * Where an output area isn't in any area of a type, e.g. it's outside any
+#'   settlement, the code is `NA`.
 #'
-#' If NRS moves either file, set `tidyscotcensus.index_url` or
-#' `tidyscotcensus.dz_iz_url`. If the index zip changes its file names, set
-#' `tidyscotcensus.index_pattern` to a regex matching the higher area file.
+#' @section If the download fails:
+#' NRS changes its download links when it republishes files. Find the new
+#' link and set the matching option, then try again:
+#' * `options(tidyscotcensus.index_url = "the new link")` for the Census
+#'   2022 index zip.
+#' * `options(tidyscotcensus.dz_iz_url = "the new link")` for the output
+#'   area to data zone and intermediate zone lookup.
 #'
-#' @param refresh Download again even if a cached copy exists?
-#' @param quiet Suppress the download progress bar?
-#' @return A data.table with one row per 2022 output area, keyed on `OA2022`.
+#' If the index zip downloads but its file names have changed, set
+#' `options(tidyscotcensus.index_pattern = "...")` to a regular expression
+#' that matches the name of the output area to higher area file.
+#'
+#' @param refresh Set to `TRUE` to download the files again, even if you
+#'   already have saved copies.
+#' @param quiet Set to `TRUE` to hide the download progress bar.
+#' @return A data.table with one row for each of the 46,363 output areas,
+#'   sorted by `OA2022`.
 #' @seealso [census_geographies()] for what each column is,
-#'   [census_add_geography()] to join it onto census data.
+#'   [census_add_geography()] to add areas to census data.
 #' @export
 #' @examples
 #' \dontrun{
-#' lookup <- census_lookup()
-#' lookup[CA2019_name == "Highland", .N, by = IA2019_name]
+#' lk <- census_lookup()
+#'
+#' # output areas in each HSCP within NHS Grampian
+#' lk[HBA2019_name == "Grampian", .N, by = IA2019_name]
+#'
+#' # the same for NHS Tayside, with dplyr
+#' library(dplyr)
+#' lk |> filter(HBA2019_name == "Tayside") |> count(IA2019_name)
+#'
+#' # data zones and intermediate zones in Fife
+#' lk[CA2019_name == "Fife",
+#'    .(data_zones = uniqueN(DZ22), intermediate_zones = uniqueN(IZ22))]
+#'
+#' # retrieve the lookup once and reuse it for several tables
+#' uv302 <- census_add_geography(census_table("UV302"), lookup = lk)
+#' uv402 <- census_add_geography(census_table("UV402"), lookup = lk)
 #' }
 census_lookup <- function(refresh = FALSE, quiet = FALSE) {
   checkmate::assert_flag(refresh)
@@ -63,20 +90,39 @@ census_lookup <- function(refresh = FALSE, quiet = FALSE) {
   out[]
 }
 
-#' What the lookup columns are
+#' List the areas you can add
 #'
-#' Describes every column that [census_lookup()] returns, so you can find
-#' the geography you want without downloading anything. Give either the
-#' `label` or the NRS `column` name to [census_add_geography()].
+#' Lists every column in the output area lookup, with a short label and a
+#' description, so you can pick the areas to add with
+#' [census_add_geography()]. It doesn't download anything.
 #'
-#' @return A data.table with one row per lookup column: `label` (a plain
-#'   name, e.g. `hscp`), `column` (the NRS name, e.g. `IA2019`, which is
-#'   what appears in the data), `description`, `has_name` (whether there's a
-#'   matching `_name` column) and `default` (whether
-#'   [census_add_geography()] adds it unless told otherwise).
+#' Most columns are areas, such as council, settlement or electoral ward. A
+#' few describe the output area itself: its SIMD 2020 rank, master postcode,
+#' grid reference and size.
+#'
+#' @return A data.table with one row per lookup column:
+#'   * `label`: a short name, e.g. `hscp`. Use this or `column` in
+#'     [census_add_geography()].
+#'   * `column`: the NRS column name, e.g. `IA2019`. This is the name you'll
+#'     see in the data.
+#'   * `description`: what the column is, from the NRS file specification.
+#'   * `has_name`: `TRUE` if there's also a `_name` column, e.g.
+#'     `IA2019_name`.
+#'   * `default`: `TRUE` if [census_add_geography()] adds it when you don't
+#'     set `levels`.
+#' @seealso [census_add_geography()] to add the areas to census data.
 #' @export
 #' @examples
-#' census_geographies()
+#' areas <- census_geographies()
+#' areas
+#'
+#' # the areas added by default
+#' areas[default == TRUE]
+#'
+#' \dontrun{
+#' # add HSCP and electoral ward to a table
+#' census_add_geography(census_table("UV302"), levels = c("hscp", "ward"))
+#' }
 census_geographies <- function() {
   meta <- geo_meta()
   data.table(
@@ -88,37 +134,79 @@ census_geographies <- function() {
   )
 }
 
-#' Add higher geographies to census data
+#' Add council, HSCP and other areas to census data
 #'
-#' Joins geography columns from [census_lookup()] onto census data by output
-#' area, so you can filter or summarise by council, health board, HSCP, data
-#' zone or any of the other geographies. Ask for them by plain label
-#' (`"hscp"`) or by NRS column name (`"IA2019"`); either way the data gets
-#' the NRS columns, `IA2019` and its name column `IA2019_name`.
+#' Adds the areas each output area belongs to, such as council, health
+#' board, HSCP, data zone and intermediate zone, so you can filter or
+#' summarise census data by them. Use it on a table from [census_table()].
 #'
-#' The default adds council area, health board, HSCP, and 2022 data zone and
-#' intermediate zone. The data is one row per output area per variable, so
-#' every extra column is repeated on a lot of rows: add only what you need.
-#' If `data` already has any of the columns being added, they're replaced.
+#' Each area comes as two columns: the NRS code (e.g. `CA2019`) and its name
+#' (e.g. `CA2019_name`). The code columns use the standard NRS names, so
+#' they'll join to other datasets that use them.
 #'
-#' @param data A data.table from [census_table()] or [tidy_census()], or
-#'   anything with an `OA2022` column.
-#' @param levels Geographies to add, by label or NRS column name, in any
-#'   mix. See [census_geographies()] for both. `"all"` adds everything.
-#' @param lookup A lookup from [census_lookup()]. Read from the cache (or
-#'   downloaded) if you don't supply one.
-#' @return `data` with the lookup columns joined on, as a new data.table.
+#' By default it adds council area, health board, HSCP, 2022 data zone and
+#' 2022 intermediate zone. Ask for others, such as settlement, locality or
+#' electoral ward, with `levels`. [census_geographies()] lists them all.
+#'
+#' The data has a row for every output area and every column of the table,
+#' so each area you add is repeated on a lot of rows. Add only the ones you
+#' need. If `data` already has any of the columns being added, they're
+#' replaced.
+#'
+#' @param data A table from [census_table()], or anything with an `OA2022`
+#'   column.
+#' @param levels The areas to add, by short label (e.g. `"hscp"`) or NRS
+#'   column name (e.g. `"IA2019"`), in any mix. `"all"` adds every one.
+#'   [census_geographies()] lists both.
+#' @param lookup The output area lookup from [census_lookup()]. You only need
+#'   this when adding areas to several tables: retrieve the lookup once and pass
+#'   it in each time. Otherwise it's read from the saved copy, or downloaded
+#'   the first time.
+#' @return `data` with the area columns added, as a new data.table.
+#' @seealso [census_geographies()] for the list of areas, [census_lookup()]
+#'   for the lookup on its own.
 #' @export
 #' @examples
 #' \dontrun{
-#' dt <- census_table("UV601")
+#' uv302 <- census_table("UV302")
 #'
-#' # council area, health board, HSCP, data zone, intermediate zone
-#' census_add_geography(dt)
+#' # council, health board, HSCP, data zone and intermediate zone
+#' dt <- census_add_geography(uv302)
+#'
+#' # Glasgow City: count and percentage for each category
+#' gla <- dt[CA2019_name == "Glasgow City",
+#'           .(n = sum(value_num, na.rm = TRUE), total = sum(total, na.rm = TRUE)),
+#'           by = category]
+#' gla[, pct := 100 * n / total]
+#'
+#' # the same with dplyr
+#' library(dplyr)
+#' dt |>
+#'   filter(CA2019_name == "Glasgow City") |>
+#'   summarise(n = sum(value_num, na.rm = TRUE),
+#'             total = sum(total, na.rm = TRUE),
+#'             .by = category) |>
+#'   mutate(pct = 100 * n / total)
+#'
+#' # A table also broken down by age, like UV210b, has a column for every
+#' # category in every age band, plus one for all ages. Grouping by category
+#' # alone adds the age bands and the all-ages column together, so every
+#' # person is counted twice. Add header_2 (the age band) to the grouping to
+#' # keep each age band separate.
+#' eng <- census_add_geography(census_table("UV210b"))
+#' dun_age <- eng[CA2019_name == "Dundee City",
+#'                .(n = sum(value_num, na.rm = TRUE), total = sum(total, na.rm = TRUE)),
+#'                by = .(category, header_2)]
+#' dun_age[, pct := 100 * n / total]
 #'
 #' # just HSCP and settlement: these two lines do the same thing
-#' census_add_geography(dt, levels = c("hscp", "settlement"))
-#' census_add_geography(dt, levels = c("IA2019", "CSETT2022"))
+#' census_add_geography(uv302, levels = c("hscp", "settlement"))
+#' census_add_geography(uv302, levels = c("IA2019", "CSETT2022"))
+#'
+#' # several tables: retrieve the lookup once and reuse it
+#' lk <- census_lookup()
+#' uv302 <- census_add_geography(census_table("UV302"), lookup = lk)
+#' uv402 <- census_add_geography(census_table("UV402"), lookup = lk)
 #' }
 census_add_geography <- function(data,
                                  levels = c("council_area", "health_board",

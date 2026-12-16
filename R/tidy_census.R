@@ -1,56 +1,33 @@
-#' Tidy one census output area CSV into long format
+#' Tidy an NRS output area CSV you already have
 #'
-#' The NRS output area files are wide, with 3 lines of title text at the top,
-#' a column header that can span up to 5 rows, and a few lines of notes at
-#' the bottom. `tidy_census()` reads the file once, pulls out the header rows
-#' (the rows with an empty first cell), joins them into column names, keeps
-#' only the rows that start with an output area code, and melts those into
-#' one row per output area per variable.
+#' Reads one NRS census output area CSV from your computer and returns it in
+#' the same long format as [census_table()], with the same columns. Use it
+#' if you've already downloaded the CSVs yourself. Otherwise use
+#' [census_table()], which downloads the file and runs this for you.
 #'
-#' Keeping only the output area rows is important because some files (UV210b, UV601
-#' and UV602, for example) pad their title and note lines with commas to the
-#' full width of the table, so they can't be skipped by line shape alone.
-#'
-#' The header rows are also kept apart, in `header_1` (the top row) to
-#' `header_5`. Header rows that are blank all the way across are dropped, and
-#' levels a table doesn't use are `NA`, so every table has the same columns.
-#'
-#' Each row also has its total, so you can calculate a percentage without a
-#' join.
-#'
-#' * `category` is the row's category, e.g. "Speaks English well". If a
-#'   table has more than one header row, it comes from the first one that
-#'   changes from column to column and isn't age bands.
-#' * `is_total` is `TRUE` on the total rows, e.g. "All people". Filter these
-#'   out before calculating percentages.
-#' * `total` is the matching total for that output area. In a table crossed
-#'   with age, like UV210b, it's the total for the same age band, not the
-#'   whole output area. On total rows, `total` and `value_num` are the same.
-#'
-#' Two quirks in the published files are handled here:
-#'
-#' * a header cell reading `Mar-15` is the age band `3 - 15` after Excel
-#'   turned it into a date (UV210b), so it's put back to `3 - 15`
-#' * a table with fewer output areas than a complete table (46,363) gives a
-#'   warning. UV608, for example, contains a single output area as
-#'   published. The data is still returned. The expected count can be
-#'   changed with `options(tidyscotcensus.expected_oas = ...)`.
-#'
-#' Most of the time you won't call this directly: [census_table()] finds a
-#' table by its code and tidies it for you. Use `tidy_census()` on an NRS
-#' output area CSV you already have.
-#'
-#' The dataset code (e.g. `UV601`) comes from the file name, so keep the NRS
+#' The table code (e.g. `UV302`) comes from the file name, so keep the NRS
 #' file names, or at least the `CODE - title.csv` pattern.
 #'
-#' @param file Path to one output area CSV file.
-#' @param collapse_sym Separator used when joining multi-row headers into one
-#'   column name.
-#' @return A data.table with columns `OA2022`, `Code`, `variable` (the
-#'   header rows joined into one name), `header_1` to `header_5` (the header
-#'   rows kept apart, top row first), `category`, `is_total`, `value`
-#'   (character, as published), `value_num` (numeric; `"-"` becomes `NA`) and
-#'   `total`.
+#' [census_table()] explains each column, how the totals work, and the
+#' quirks in the NRS files that are fixed along the way.
+#'
+#' @section How the file is read:
+#' The NRS files have a few lines of title text at the top, a heading that
+#' can run over up to five rows, and notes at the bottom. Some files (UV210b,
+#' UV601 and UV602) also pad the title and note lines with commas. The
+#' heading rows are joined into column names, and only rows that start with
+#' an output area code are kept, so no title or note text ends up in the
+#' data.
+#'
+#' A table with fewer than 46,363 output areas gives a warning, but the data
+#' is still returned. To check for a different number, set
+#' `options(tidyscotcensus.expected_oas = ...)`.
+#'
+#' @param file Path to one NRS output area CSV.
+#' @param collapse_sym The separator used when joining the heading rows into
+#'   `variable`. A space by default.
+#' @return A data.table with the same columns as [census_table()].
+#' @seealso [census_table()] to download and tidy a table in one step.
 #' @export
 #' @examples
 #' \dontrun{
@@ -58,6 +35,15 @@
 #'
 #' # percentages, leaving out the total rows
 #' dt[is_total == FALSE, pct := 100 * value_num / total]
+#'
+#' # a few CSVs from one folder, into one table. All 71 tables together come
+#' # to well over 100 million rows, so for that use census_export() instead.
+#' files <- list.files("my_census_files", pattern = "[.]csv$", full.names = TRUE)
+#' dt <- data.table::rbindlist(lapply(files, tidy_census))
+#'
+#' # the same with dplyr
+#' library(dplyr)
+#' dt <- bind_rows(lapply(files, tidy_census))
 #' }
 tidy_census <- function(file, collapse_sym = " ") {
   checkmate::assert_file_exists(file, access = "r")
