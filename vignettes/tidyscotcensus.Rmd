@@ -1,0 +1,344 @@
+---
+title: "Getting started with tidyscotcensus"
+vignette: >
+  %\VignetteEngine{litedown::vignette}
+  %\VignetteIndexEntry{Getting started with tidyscotcensus}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!--
+The source of this vignette is tidyscotcensus.Rmd.orig. Edit that file, not
+tidyscotcensus.Rmd.
+
+The code downloads from NRS, so it doesn't run when the package is built.
+Instead, run it here and commit the result. From the package root:
+
+  writeLines(
+    litedown::fuse("vignettes/tidyscotcensus.Rmd.orig", "markdown"),
+    "vignettes/tidyscotcensus.Rmd"
+  )
+
+That runs every chunk and writes tidyscotcensus.Rmd as Markdown, with the
+output pasted in as plain text. Commit both files. Re-run it when the
+code or the data changes.
+-->
+
+
+
+This vignette works through one table from start to finish: finding it,
+retrieving it, working out percentages, and adding council, health board
+and HSCP so you can look at the part of Scotland you want. The last part
+saves several tables to Parquet for later.
+
+The code here was run on the full census files from NRS when the vignette
+was written. The first time you run it, it downloads the files, which takes
+a minute or two. After that the saved copy is used.
+
+``` {.r}
+library(tidyscotcensus)
+```
+
+## Find a table
+
+`census_tables()` lists the 71 output area tables with their codes and
+titles.
+
+``` {.r}
+tabs <- census_tables(quiet = TRUE)
+tabs[, .(code, title)]
+```
+|code|title|
+|---|---|
+|UV101b|Usual resident population by sex by age (6)|
+|UV102b|Age (20) by sex|
+|UV103|Age by single year|
+|UV104|Marital and civil partnership status|
+|UV104b|Marital and civil partnership status (5) by age (5)|
+|&vellip;|&vellip;|
+|UV802|Age of arrival in UK|
+|UV803|Length of residence in the UK|
+|UV901|UK Armed Forces veterans|
+|UV902|UK Armed Forces veterans - Households|
+|Uv211b|British Sign Language (BSL) skills by age (6)|
+
+
+Search the titles to find the one you want:
+
+``` {.r}
+tabs[grepl("health", title, ignore.case = TRUE), .(code, title)]
+```
+|code|title|
+|---|---|
+|UV302|General health|
+|UV302b|General health by age (6)|
+|UV304|Long-term health conditions|
+
+
+## Retrieve a table
+
+Pass the code to `census_table()`. UV302 is general health.
+
+``` {.r}
+uv302 <- census_table("UV302")
+dim(uv302)
+```
+
+```
+#> [1] 278178     13
+```
+
+``` {.r}
+names(uv302)
+```
+
+```
+#>  [1] "OA2022"    "Code"      "variable"  "header_1"  "header_2"  "header_3"  "header_4" 
+#>  [8] "header_5"  "category"  "is_total"  "value"     "value_num" "total"    
+```
+
+There's one row for each output area and each column of the published
+table. Most of the time you'll only need a few of the columns:
+
+- `OA2022`, the output area code
+- `category`, the category for the row
+- `is_total`, `TRUE` on the total rows
+- `value_num`, the count
+- `total`, the matching total
+
+Here they are for one output area:
+
+``` {.r}
+uv302[OA2022 == "S00135307", .(category, is_total, value_num, total)]
+```
+|category|is_total|value_num|total|
+|---|---|--:|--:|
+|All people| TRUE|144|144|
+|Very good|FALSE| 77|144|
+|Good|FALSE| 44|144|
+|Fair|FALSE| 18|144|
+|Bad|FALSE|  5|144|
+|Very bad|FALSE||144|
+
+
+## Percentages
+
+Every row comes with its total, so a percentage needs no join. Leave out
+the total rows first. NRS uses `-` for nil or suppressed counts, and those
+are `NA` in `value_num`, as for "Very bad" here.
+
+``` {.r}
+uv302[is_total == FALSE, pct := round(100 * value_num / total, 1)]
+uv302[OA2022 == "S00135307" & is_total == FALSE, .(category, value_num, total, pct)]
+```
+|category|value_num|total|pct|
+|---|--:|--:|--:|
+|Very good|77|144|53.5|
+|Good|44|144|30.6|
+|Fair|18|144|12.5|
+|Bad| 5|144| 3.5|
+|Very bad||144||
+
+
+In data.table, `uv302[!is_total]` doesn't work, because data.table reads it
+as a join. Use `uv302[!(is_total)]` or `uv302[is_total == FALSE]`.
+
+NRS added a small amount of noise to the counts to protect privacy, so in
+very small areas a percentage can come out slightly over 100. Adding output
+areas together into larger areas smooths this out.
+
+## Tables broken down by age
+
+Some tables cross two variables. UV210b is English language skills by age,
+and it has a column for every skill level in every age band. Each age band
+has its own total, so `total` on each row is the total for that age band,
+not for the whole output area. The age band is in `header_2`.
+
+``` {.r}
+uv210b <- census_table("UV210b")
+uv210b[OA2022 == "S00135307" & category == "Speaks, reads and writes English",
+       .(header_2, category, value_num, total)]
+```
+|header_2|category|value_num|total|
+|---|---|--:|--:|
+|All people aged 3 and over|Speaks, reads and writes English|137|140|
+|3 - 15|Speaks, reads and writes English| 19| 22|
+|16 - 24|Speaks, reads and writes English| 10| 10|
+|25 - 34|Speaks, reads and writes English| 10| 10|
+|35 - 49|Speaks, reads and writes English| 29| 29|
+|50 - 64|Speaks, reads and writes English| 33| 33|
+|65 and over|Speaks, reads and writes English| 34| 34|
+
+
+When you add these up, group by `header_2` as well as `category`, or each
+person is counted twice: once in their age band and once in the all-ages
+column.
+
+## Add council, health board and HSCP
+
+`census_add_geography()` adds the areas each output area belongs to. By
+default that's council area, health board, HSCP, 2022 data zone and 2022
+intermediate zone, each as a code and a name.
+
+``` {.r}
+uv302 <- census_add_geography(uv302)
+names(uv302)
+```
+
+```
+#>  [1] "OA2022"       "Code"         "variable"     "header_1"     "header_2"    
+#>  [6] "header_3"     "header_4"     "header_5"     "category"     "is_total"    
+#> [11] "value"        "value_num"    "total"        "pct"          "CA2019"      
+#> [16] "CA2019_name"  "HBA2019"      "HBA2019_name" "IA2019"       "IA2019_name" 
+#> [21] "DZ22"         "DZ22_name"    "IZ22"         "IZ22_name"   
+```
+
+Now you can filter to one area and add up. Here's general health for each
+HSCP in NHS Lothian:
+
+``` {.r}
+lothian <- uv302[HBA2019_name == "Lothian" & is_total == FALSE,
+                 .(n = sum(value_num, na.rm = TRUE),
+                   total = sum(total, na.rm = TRUE)),
+                 by = .(hscp = IA2019_name, category)]
+lothian[, pct := round(100 * n / total, 1)]
+
+# one row per HSCP, one column per category
+lothian[, category := factor(category, levels = unique(category))]
+dcast(lothian, hscp ~ category, value.var = "pct")
+```
+|hscp|Very good|Good|Fair|Bad|Very bad|
+|---|--:|--:|--:|--:|--:|
+|East Lothian|50.6|30.3|13.4|4.4|1.3|
+|Edinburgh|53.0|30.6|11.4|3.8|1.1|
+|Midlothian|49.9|30.5|13.5|4.6|1.4|
+|West Lothian|47.8|30.9|14.3|5.4|1.6|
+
+
+The same with dplyr, if you prefer it:
+
+``` {.r}
+library(dplyr)
+
+census_table("UV302") |>
+  census_add_geography() |>
+  filter(HBA2019_name == "Lothian", !is_total) |>
+  summarise(n = sum(value_num, na.rm = TRUE),
+            total = sum(total, na.rm = TRUE),
+            .by = c(IA2019_name, category)) |>
+  mutate(pct = 100 * n / total)
+```
+
+## Other areas
+
+`census_geographies()` lists every area you can add, with a short label you
+can pass to `levels`.
+
+``` {.r}
+census_geographies()[, .(label, column, default)]
+```
+|label|column|default|
+|---|---|---|
+|council_area|CA2019| TRUE|
+|health_board|HBA2019| TRUE|
+|hscp|IA2019| TRUE|
+|data_zone|DZ22| TRUE|
+|intermediate_zone|IZ22| TRUE|
+|&vellip;|&vellip;|&vellip;|
+|master_postcode|MasterPC|FALSE|
+|easting|Easting|FALSE|
+|northing|Northing|FALSE|
+|area_hectares|Hect|FALSE|
+|area_sq_km|SqKM|FALSE|
+
+
+For example, HSCP and electoral ward:
+
+``` {.r}
+uv302_wards <- census_add_geography(census_table("UV302"),
+                                    levels = c("hscp", "ward"))
+names(uv302_wards)
+```
+
+```
+#>  [1] "OA2022"      "Code"        "variable"    "header_1"    "header_2"    "header_3"   
+#>  [7] "header_4"    "header_5"    "category"    "is_total"    "value"       "value_num"  
+#> [13] "total"       "IA2019"      "IA2019_name" "EW2022"      "EW2022_name"
+```
+
+If you're adding areas to several tables, read the lookup once with
+`census_lookup()` and pass it in with `lookup`, so it's not read again for
+each table.
+
+## Save tables for later
+
+`census_table()` works on one table at a time, in memory. To save several
+tables, or all 71, use `census_export()`. This saves two tables and the
+lookup as Parquet. `res$errors` lists any tables that failed.
+
+``` {.r}
+out_dir <- file.path(tempdir(), "census")
+res <- census_export(c("UV302", "UV402"), format = "parquet",
+                     dir = out_dir, lookup = TRUE, progress = FALSE)
+basename(list.files(out_dir, recursive = TRUE))
+```
+
+```
+#> [1] "oa_lookup.parquet" "UV302.parquet"     "UV402.parquet"    
+```
+
+``` {.r}
+nrow(res$errors)
+```
+
+```
+#> [1] 0
+```
+
+Read a table back with nanoparquet:
+
+``` {.r}
+uv402 <- nanoparquet::read_parquet(file.path(res$parquet, "UV402.parquet"))
+dim(uv402)
+```
+
+```
+#> [1] 463630     13
+```
+
+With `format = "duckdb"`, every table goes into one `census_data` table in
+a DuckDB file, which you can query with SQL. This needs the DBI and duckdb
+packages.
+
+``` {.r}
+res <- census_export(c("UV302", "UV402"), format = "duckdb", lookup = TRUE)
+
+con <- DBI::dbConnect(duckdb::duckdb(dbdir = res$duckdb, read_only = TRUE))
+DBI::dbGetQuery(con, "
+  SELECT l.IA2019_name, c.category,
+         round(100 * sum(c.value_num) / sum(c.total), 1) AS pct
+  FROM census_data c
+  JOIN oa_lookup l USING (OA2022)
+  WHERE c.Code = 'UV302' AND NOT c.is_total AND l.HBA2019_name = 'Tayside'
+  GROUP BY ALL
+  ORDER BY ALL
+")
+DBI::dbDisconnect(con)
+```
+
+## Explore without code
+
+The [census explorer](https://scotland-census-explorer.netlify.app/) is
+built with this package. Pick a council and a table, and it shows the
+percentage in each category for every intermediate zone in that council.
+
+## Attribution
+
+The census tables and lookups are published by National Records of Scotland
+under the Open Government Licence v3.0. Anything you publish using them
+needs this statement:
+
+> Contains NRS data <U+00A9> Crown copyright and database right 2024. Licensed
+> under the Open Government Licence v3.0.
+
+As the package reshapes the tables, adding "Adapted from data from National
+Records of Scotland" makes that clear. The README has more on this.

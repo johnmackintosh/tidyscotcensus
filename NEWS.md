@@ -1,3 +1,9 @@
+# tidyscotcensus 0.3.1
+
+* New vignette, `vignette("tidyscotcensus")`, working through one table from download to percentages by HSCP, then saving tables to Parquet.
+* New package website at <https://johnmackintosh.github.io/tidyscotcensus/>, built with litedown.
+* No changes to any functions.
+
 # tidyscotcensus 0.3.0
 
 * `tidy_census()`, and so `census_table()` and `census_export()`, now return three more columns, so percentages don't need a join: `category` (the label from the header row that holds the categories), `is_total` (`TRUE` on the total rows) and `total` (the total for the same output area and the same values in every other header row). In a cross-tab like UV210b each age band gets its own total.

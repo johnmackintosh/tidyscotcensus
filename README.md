@@ -8,6 +8,9 @@ Reading one is a faff, trying to do all 71 is not straightforward.
 
 tidyscotcensus downloads the files, tidies each table into one row per output area per variable, and adds council, health board, HSCP and other areas, so you can filter to the part of Scotland you want.
 
+The [website](https://johnmackintosh.github.io/tidyscotcensus/) has the help pages and a [getting started guide](https://johnmackintosh.github.io/tidyscotcensus/doc/tidyscotcensus.html).
+To look at the data without writing code, try the [census explorer](https://scotland-census-explorer.netlify.app/).
+
 ## Install
 
 From R-universe:

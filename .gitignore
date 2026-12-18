@@ -7,3 +7,7 @@ docs
 *.duckdb.wal
 *.tar.gz
 *.Rcheck/
+# built site: only _litedown.yml and _nav.md are source
+site/*
+!site/_litedown.yml
+!site/_nav.md

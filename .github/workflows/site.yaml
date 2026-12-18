@@ -1,0 +1,54 @@
+# Builds the package website with litedown and publishes it to GitHub Pages.
+# Runs on the r-base Docker image. Packages come from CRAN with
+# install.packages(), nothing else.
+#
+# The vignette's output is already in vignettes/tidyscotcensus.Rmd (see
+# tidyscotcensus.Rmd.orig), so nothing here downloads from NRS.
+name: site
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: r-base:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          Rscript -e 'options(repos = c(CRAN = "https://cloud.r-project.org")); install.packages(c("checkmate", "data.table", "litedown"), Ncpus = 4L)'
+
+      - name: Build and install the package, with its vignette
+        run: |
+          R CMD build .
+          R CMD INSTALL tidyscotcensus_*.tar.gz
+
+      - name: Build the site
+        run: Rscript -e 'litedown::pkg_site()'
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

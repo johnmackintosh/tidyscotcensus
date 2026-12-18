@@ -1,0 +1,6 @@
+[Home](/index.html)
+[Get started](/doc/tidyscotcensus.html)
+[Reference](/manual.html)
+[News](/news.html)
+[Explorer](https://scotland-census-explorer.netlify.app/)
+[GitHub](https://github.com/johnmackintosh/tidyscotcensus)

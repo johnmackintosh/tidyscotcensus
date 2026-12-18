@@ -1,0 +1,238 @@
+---
+title: "Getting started with tidyscotcensus"
+vignette: >
+  %\VignetteEngine{litedown::vignette}
+  %\VignetteIndexEntry{Getting started with tidyscotcensus}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!--
+The source of this vignette is tidyscotcensus.Rmd.orig. Edit that file, not
+tidyscotcensus.Rmd.
+
+The code downloads from NRS, so it doesn't run when the package is built.
+Instead, run it here and commit the result. From the package root:
+
+  writeLines(
+    litedown::fuse("vignettes/tidyscotcensus.Rmd.orig", "markdown"),
+    "vignettes/tidyscotcensus.Rmd"
+  )
+
+That runs every chunk and writes tidyscotcensus.Rmd as Markdown, with the
+output pasted in as plain text. Commit both files. Re-run it when the
+code or the data changes.
+-->
+
+```{r, include = FALSE}
+library(data.table)
+options(width = 90)
+```
+
+This vignette works through one table from start to finish: finding it,
+retrieving it, working out percentages, and adding council, health board
+and HSCP so you can look at the part of Scotland you want. The last part
+saves several tables to Parquet for later.
+
+The code here was run on the full census files from NRS when the vignette
+was written. The first time you run it, it downloads the files, which takes
+a minute or two. After that the saved copy is used.
+
+```{r}
+library(tidyscotcensus)
+```
+
+## Find a table
+
+`census_tables()` lists the 71 output area tables with their codes and
+titles.
+
+```{r}
+tabs <- census_tables(quiet = TRUE)
+tabs[, .(code, title)]
+```
+
+Search the titles to find the one you want:
+
+```{r}
+tabs[grepl("health", title, ignore.case = TRUE), .(code, title)]
+```
+
+## Retrieve a table
+
+Pass the code to `census_table()`. UV302 is general health.
+
+```{r}
+uv302 <- census_table("UV302")
+dim(uv302)
+names(uv302)
+```
+
+There's one row for each output area and each column of the published
+table. Most of the time you'll only need a few of the columns:
+
+- `OA2022`, the output area code
+- `category`, the category for the row
+- `is_total`, `TRUE` on the total rows
+- `value_num`, the count
+- `total`, the matching total
+
+Here they are for one output area:
+
+```{r}
+uv302[OA2022 == "S00135307", .(category, is_total, value_num, total)]
+```
+
+## Percentages
+
+Every row comes with its total, so a percentage needs no join. Leave out
+the total rows first. NRS uses `-` for nil or suppressed counts, and those
+are `NA` in `value_num`, as for "Very bad" here.
+
+```{r}
+uv302[is_total == FALSE, pct := round(100 * value_num / total, 1)]
+uv302[OA2022 == "S00135307" & is_total == FALSE, .(category, value_num, total, pct)]
+```
+
+In data.table, `uv302[!is_total]` doesn't work, because data.table reads it
+as a join. Use `uv302[!(is_total)]` or `uv302[is_total == FALSE]`.
+
+NRS added a small amount of noise to the counts to protect privacy, so in
+very small areas a percentage can come out slightly over 100. Adding output
+areas together into larger areas smooths this out.
+
+## Tables broken down by age
+
+Some tables cross two variables. UV210b is English language skills by age,
+and it has a column for every skill level in every age band. Each age band
+has its own total, so `total` on each row is the total for that age band,
+not for the whole output area. The age band is in `header_2`.
+
+```{r}
+uv210b <- census_table("UV210b")
+uv210b[OA2022 == "S00135307" & category == "Speaks, reads and writes English",
+       .(header_2, category, value_num, total)]
+```
+
+When you add these up, group by `header_2` as well as `category`, or each
+person is counted twice: once in their age band and once in the all-ages
+column.
+
+## Add council, health board and HSCP
+
+`census_add_geography()` adds the areas each output area belongs to. By
+default that's council area, health board, HSCP, 2022 data zone and 2022
+intermediate zone, each as a code and a name.
+
+```{r}
+uv302 <- census_add_geography(uv302)
+names(uv302)
+```
+
+Now you can filter to one area and add up. Here's general health for each
+HSCP in NHS Lothian:
+
+```{r}
+lothian <- uv302[HBA2019_name == "Lothian" & is_total == FALSE,
+                 .(n = sum(value_num, na.rm = TRUE),
+                   total = sum(total, na.rm = TRUE)),
+                 by = .(hscp = IA2019_name, category)]
+lothian[, pct := round(100 * n / total, 1)]
+
+# one row per HSCP, one column per category
+lothian[, category := factor(category, levels = unique(category))]
+dcast(lothian, hscp ~ category, value.var = "pct")
+```
+
+The same with dplyr, if you prefer it:
+
+```{r, eval = FALSE}
+library(dplyr)
+
+census_table("UV302") |>
+  census_add_geography() |>
+  filter(HBA2019_name == "Lothian", !is_total) |>
+  summarise(n = sum(value_num, na.rm = TRUE),
+            total = sum(total, na.rm = TRUE),
+            .by = c(IA2019_name, category)) |>
+  mutate(pct = 100 * n / total)
+```
+
+## Other areas
+
+`census_geographies()` lists every area you can add, with a short label you
+can pass to `levels`.
+
+```{r}
+census_geographies()[, .(label, column, default)]
+```
+
+For example, HSCP and electoral ward:
+
+```{r}
+uv302_wards <- census_add_geography(census_table("UV302"),
+                                    levels = c("hscp", "ward"))
+names(uv302_wards)
+```
+
+If you're adding areas to several tables, read the lookup once with
+`census_lookup()` and pass it in with `lookup`, so it's not read again for
+each table.
+
+## Save tables for later
+
+`census_table()` works on one table at a time, in memory. To save several
+tables, or all 71, use `census_export()`. This saves two tables and the
+lookup as Parquet. `res$errors` lists any tables that failed.
+
+```{r}
+out_dir <- file.path(tempdir(), "census")
+res <- census_export(c("UV302", "UV402"), format = "parquet",
+                     dir = out_dir, lookup = TRUE, progress = FALSE)
+basename(list.files(out_dir, recursive = TRUE))
+nrow(res$errors)
+```
+
+Read a table back with nanoparquet:
+
+```{r}
+uv402 <- nanoparquet::read_parquet(file.path(res$parquet, "UV402.parquet"))
+dim(uv402)
+```
+
+With `format = "duckdb"`, every table goes into one `census_data` table in
+a DuckDB file, which you can query with SQL. This needs the DBI and duckdb
+packages.
+
+```{r, eval = FALSE}
+res <- census_export(c("UV302", "UV402"), format = "duckdb", lookup = TRUE)
+
+con <- DBI::dbConnect(duckdb::duckdb(dbdir = res$duckdb, read_only = TRUE))
+DBI::dbGetQuery(con, "
+  SELECT l.IA2019_name, c.category,
+         round(100 * sum(c.value_num) / sum(c.total), 1) AS pct
+  FROM census_data c
+  JOIN oa_lookup l USING (OA2022)
+  WHERE c.Code = 'UV302' AND NOT c.is_total AND l.HBA2019_name = 'Tayside'
+  GROUP BY ALL
+  ORDER BY ALL
+")
+DBI::dbDisconnect(con)
+```
+
+## Explore without code
+
+The [census explorer](https://scotland-census-explorer.netlify.app/) is
+built with this package. Pick a council and a table, and it shows the
+percentage in each category for every intermediate zone in that council.
+
+## Attribution
+
+The census tables and lookups are published by National Records of Scotland
+under the Open Government Licence v3.0. Anything you publish using them
+needs this statement:
+
+> Contains NRS data © Crown copyright and database right 2024. Licensed
+> under the Open Government Licence v3.0.
+
+As the package reshapes the tables, adding "Adapted from data from National
+Records of Scotland" makes that clear. The README has more on this.
