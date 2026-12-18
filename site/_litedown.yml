@@ -1,0 +1,10 @@
+site:
+  exclude: [code.Rmd, examples.Rmd, playground]
+
+output:
+  html:
+    meta:
+      include_before: "_nav.md"
+      include_after: "_footer.md"
+    options:
+      number_sections: false
