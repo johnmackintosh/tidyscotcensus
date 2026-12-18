@@ -1,5 +1,8 @@
 # tidyscotcensus
 
+[![R-universe](https://johnmackintosh.r-universe.dev/badges/tidyscotcensus)](https://johnmackintosh.r-universe.dev/tidyscotcensus)
+[![R CMD check](https://github.com/johnmackintosh/tidyscotcensus/actions/workflows/check.yaml/badge.svg)](https://github.com/johnmackintosh/tidyscotcensus/actions/workflows/check.yaml)
+
 Scotland's Census 2022 output area tables, tidied and ready to analyse in R, or saved to Parquet or DuckDB.
 
 NRS publishes the output area tables as a zip of 71 CSV files.
