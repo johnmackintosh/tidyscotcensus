@@ -12,7 +12,7 @@
 # tidyscotcensus 0.2.0
 
 * `tidy_census()`, and so `census_table()` and `census_export()`, now also return the header rows kept apart, as `header_1` (the top row) to `header_5`. In tables that cross two variables, like UV210b, this makes the right total for each cell easy to find. `variable` is unchanged. Header rows that are blank all the way across are dropped.
-* Some NRS name files are saved as Latin-1 rather than UTF-8, which broke Gaelic place names with accents and stopped `census_export(lookup = TRUE)` writing the lookup to DuckDB. Any text that isn't valid UTF-8 is now converted when it's read.
+* Some NRS name files use Latin-1 encoding rather than UTF-8. tidyscotcensus read them as UTF-8, which broke Gaelic place names with accents and stopped `census_export(lookup = TRUE)` writing the lookup to DuckDB. Any text that isn't valid UTF-8 is now converted when it's read.
 * DuckDB files exported by 0.1.0 don't have the new columns. Delete them and export again; exporting into an old file now says so plainly.
 
 # tidyscotcensus 0.1.0

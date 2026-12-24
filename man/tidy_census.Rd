@@ -26,7 +26,7 @@ The table code (e.g. \code{UV302}) comes from the file name, so keep the NRS
 file names, or at least the \code{CODE - title.csv} pattern.
 
 \code{\link[=census_table]{census_table()}} explains each column, how the totals work, and the
-quirks in the NRS files that are fixed along the way.
+notes on particular tables that are fixed along the way.
 }
 \section{How the file is read}{
 

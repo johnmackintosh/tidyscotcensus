@@ -9,7 +9,7 @@
 #' file names, or at least the `CODE - title.csv` pattern.
 #'
 #' [census_table()] explains each column, how the totals work, and the
-#' quirks in the NRS files that are fixed along the way.
+#' notes on particular tables that are fixed along the way.
 #'
 #' @section How the file is read:
 #' The NRS files have a few lines of title text at the top, a heading that
