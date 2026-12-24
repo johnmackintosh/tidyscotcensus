@@ -81,11 +81,11 @@ census_tables <- function(refresh = FALSE, quiet = FALSE) {
 #' privacy (cell key perturbation). A category can come out a few above its
 #' total, by up to 7, so a percentage can go slightly over 100.
 #'
-#' @section Quirks in the NRS files:
+#' @section Notes on particular tables:
 #' * UV608 has a single output area as published, so it gives a warning.
 #'   The data is still returned.
-#' * In UV210b, the age band "3 - 15" was published as `Mar-15`. It's put
-#'   back to "3 - 15".
+#' * In UV210b, the age band "3 - 15" appears as `Mar-15` in the CSV. It's
+#'   changed back to "3 - 15".
 #' * UV211b's code is `Uv211b`, with a lower-case "v", as published.
 #'   `census_table("UV211b")` still finds it.
 #'
@@ -194,7 +194,7 @@ fetch_zip <- function(url, dest_dir, refresh = FALSE, quiet = FALSE) {
       unlink(part)
       stop(
         "Download failed: ", url, "\n",
-        "NRS may have moved the file. Find the new link and set the ",
+        "The file may have a new link on the NRS website. Find it and set the ",
         "matching tidyscotcensus.*_url option (see ?census_tables and ",
         "?census_lookup).",
         call. = FALSE

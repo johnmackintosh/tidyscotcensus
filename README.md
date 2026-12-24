@@ -6,8 +6,8 @@
 Scotland's Census 2022 output area tables, tidied and ready to analyse in R, or saved to Parquet or DuckDB.
 
 NRS publishes the output area tables as a zip of 71 CSV files.
-They're wide, with lines of title text at the top, column headings split over up to 5 rows, and notes at the bottom.
-Reading one is a faff, trying to do all 71 is not straightforward.
+Each table is laid out to be read, with title text at the top, column headings over up to 5 rows, and notes at the bottom.
+To analyse them in R you'll want them in long format, and reshaping all 71 takes a fair bit of code.
 
 tidyscotcensus downloads the files, tidies each table into one row per output area per variable, and adds council, health board, HSCP and other areas, so you can filter to the part of Scotland you want.
 
@@ -128,7 +128,7 @@ DBI::dbDisconnect(con)
 - NRS puts each output area in the larger area its centre point falls in. Totals added up from output areas can differ slightly from figures NRS publishes for councils or health boards.
 - UV608 has a single output area as published, so it gives a warning.
 - UV211b's code is `Uv211b`, with a lower-case "v", as published. `census_table("UV211b")` still finds it, but filtering on `Code` needs `"Uv211b"`.
-- If a download fails, NRS has probably moved the file. `?census_tables` and `?census_lookup` explain how to use the new link.
+- If a download fails, the file may have a new link on the NRS website. `?census_tables` and `?census_lookup` explain how to use the new link.
 
 ## Licence and attribution
 
@@ -140,6 +140,7 @@ The package doesn't bundle any census data - it makes it easier to download and 
 The census tables and geography lookups are published by National Records of Scotland.
 The census tables are from Scotland's Census website ([scotlandscensus.gov.uk](https://www.scotlandscensus.gov.uk)).
 The geography lookups are from the NRS website ([nrscotland.gov.uk](https://www.nrscotland.gov.uk)).
+Thanks to NRS for publishing the tables at output area level under an open licence.
 
 They're published under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), which requires an attribution wherever you use or publish the data.
 NRS asks for this statement on its index and lookup products, and it also suits the census tables:

@@ -62,13 +62,13 @@ privacy (cell key perturbation). A category can come out a few above its
 total, by up to 7, so a percentage can go slightly over 100.
 }
 
-\section{Quirks in the NRS files}{
+\section{Notes on particular tables}{
 
 \itemize{
 \item UV608 has a single output area as published, so it gives a warning.
 The data is still returned.
-\item In UV210b, the age band "3 - 15" was published as \code{Mar-15}. It's put
-back to "3 - 15".
+\item In UV210b, the age band "3 - 15" appears as \code{Mar-15} in the CSV. It's
+changed back to "3 - 15".
 \item UV211b's code is \code{Uv211b}, with a lower-case "v", as published.
 \code{census_table("UV211b")} still finds it.
 }
